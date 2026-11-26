@@ -79,6 +79,105 @@ El problema planteado es abierto. Estas suposiciones aplican a todo el pipeline;
 
 ## 4. Etapas del Pipeline
 
+El pipeline sigue el ciclo de vida de Machine Learning: **diseño → datos → desarrollo → despliegue → monitoreo y mejora continua**, cerrando el ciclo con la retroalimentación del médico y el reentrenamiento. Dos procesos transversales (orquestación y seguridad) atraviesan todas las fases.
+
+| Fase | Etapa | Propósito |
+| :--- | :--- | :--- |
+| **Diseño** | [E0. Requisitos y criterios de éxito](#e0-requisitos-y-criterios-de-éxito) | Definir qué significa que el modelo es "suficientemente bueno" para usarse con pacientes. |
+| **Datos** | [E1. Ingesta de datos](#e1-ingesta-de-datos) | Traer los datos clínicos de sus fuentes al entorno del pipeline. |
+| | [E2. Anonimización y gobierno de datos](#e2-anonimización-y-gobierno-de-datos) | Proteger la identidad del paciente y controlar quién accede a qué. |
+| | [E3. Validación y calidad de datos](#e3-validación-y-calidad-de-datos) | Detener datos corruptos o incompletos antes de que lleguen al modelo. |
+| | [E4. Ingeniería de características y versionamiento](#e4-ingeniería-de-características-y-versionamiento) | Construir las variables del modelo de forma idéntica en entrenamiento y en producción, y versionar los datos. |
+| **Desarrollo** | [E5. Entrenamiento y experimentación](#e5-entrenamiento-y-experimentación) | Entrenar los modelos para enfermedades comunes y huérfanas. |
+| | [E6. Evaluación y *quality gate*](#e6-evaluación-y-quality-gate) | Decidir con criterios objetivos si un modelo puede pasar a producción. |
+| | [E7. Registro de modelos](#e7-registro-de-modelos) | Guardar cada modelo aprobado con su trazabilidad completa. |
+| **Despliegue** | [E8. CI/CD](#e8-cicd) | Probar y empaquetar automáticamente el código y el modelo. |
+| | [E9. Despliegue y *serving*](#e9-despliegue-y-serving) | Poner el modelo al alcance del médico, en la nube o en su computador. |
+| **Monitoreo y mejora continua** | [E10. Monitoreo](#e10-monitoreo) | Detectar fallas de infraestructura, cambios en los datos y degradación del modelo. |
+| | [E11. Retroalimentación del médico](#e11-retroalimentación-del-médico) | Convertir los diagnósticos confirmados en nuevas etiquetas. |
+| | [E12. *Continuous Training*](#e12-continuous-training) | Reentrenar y reemplazar el modelo de forma controlada. |
+| **Transversales** | [T1. Orquestación](#t1-orquestación) | Programar y encadenar las tareas automáticas del pipeline. |
+| | [T2. Seguridad y cumplimiento normativo](#t2-seguridad-y-cumplimiento-normativo) | Garantizar privacidad, control de acceso y trazabilidad regulatoria. |
+
+**Estructura de cada etapa.** Todas las etapas se documentan con la misma plantilla, para que ninguna quede sujeta a interpretación:
+
+- **Objetivo:** qué resuelve la etapa.
+- **Entradas → Salidas:** qué recibe y qué entrega a la etapa siguiente.
+- **Proceso:** los pasos que se ejecutan.
+- **Suposiciones:** las globales que aplican (S1–S7) y las propias de la etapa, con su implicación.
+- **Decisiones y justificación:** qué se decidió y por qué.
+- **Tecnologías:** qué herramienta se usa, por qué, y qué alternativas se descartaron.
+
+### Fase de Diseño
+
+#### E0. Requisitos y criterios de éxito
+
+> Pendiente.
+
+### Fase de Datos
+
+#### E1. Ingesta de datos
+
+> Pendiente.
+
+#### E2. Anonimización y gobierno de datos
+
+> Pendiente.
+
+#### E3. Validación y calidad de datos
+
+> Pendiente.
+
+#### E4. Ingeniería de características y versionamiento
+
+> Pendiente.
+
+### Fase de Desarrollo
+
+#### E5. Entrenamiento y experimentación
+
+> Pendiente.
+
+#### E6. Evaluación y *quality gate*
+
+> Pendiente.
+
+#### E7. Registro de modelos
+
+> Pendiente.
+
+### Fase de Despliegue
+
+#### E8. CI/CD
+
+> Pendiente.
+
+#### E9. Despliegue y *serving*
+
+> Pendiente.
+
+### Fase de Monitoreo y Mejora Continua
+
+#### E10. Monitoreo
+
+> Pendiente.
+
+#### E11. Retroalimentación del médico
+
+> Pendiente.
+
+#### E12. *Continuous Training*
+
+> Pendiente.
+
+### Procesos Transversales
+
+#### T1. Orquestación
+
+> Pendiente.
+
+#### T2. Seguridad y cumplimiento normativo
+
 > Pendiente.
 
 ## 5. Tecnologías Seleccionadas y Justificación
