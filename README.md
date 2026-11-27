@@ -453,7 +453,67 @@ El pipeline sigue el ciclo de vida de Machine Learning: **diseño → datos → 
 
 #### E8. CI/CD
 
-> Pendiente.
+**Objetivo.** Garantizar que todo cambio de código o de infraestructura se pruebe automáticamente antes de integrarse, y que llegue a producción de forma repetible, revisada y reversible.
+
+**Entradas → Salidas.** Cambios en el repositorio (*pull requests*) → imágenes Docker probadas y publicadas en Amazon ECR, infraestructura actualizada y servicio desplegado en *staging* y luego en producción.
+
+**Organización del repositorio.** Un único repositorio contiene todo lo que se despliega:
+
+| Carpeta | Contenido |
+| :--- | :--- |
+| `features/` | Paquete de características compartido (E4). |
+| `entrenamiento/` | Código de entrenamiento y evaluación (E5, E6). |
+| `servicio/` | API de inferencia e interfaz web para el médico (E9). |
+| `jobs/` | Procesos batch: validación de datos (E3) y monitoreo (E10). |
+| `pipelines/` | Definición de los flujos orquestados (T1). |
+| `infra/` | Infraestructura como código (Terraform). |
+| `config/` | Criterios y umbrales (`criterios.yaml`, E0). |
+
+**CI, CD y CT: tres ciclos distintos.**
+- **CI (integración continua):** prueba cada cambio de código antes de integrarlo.
+- **CD (despliegue continuo):** lleva el código ya integrado a *staging* y a producción.
+- **CT (entrenamiento continuo):** produce y promueve **modelos** nuevos (E12). El modelo **no** viaja dentro de la imagen: el servicio carga la versión con el alias `champion` desde el registro (E7). Así, un modelo nuevo se despliega sin reconstruir la imagen, y un cambio de código no obliga a reentrenar.
+
+**Proceso.**
+
+*Flujo 1 — En cada pull request (CI):*
+1. Análisis estático del código con *ruff*.
+2. Pruebas unitarias con pytest: transformaciones de características, esquemas de validación, componentes del modelo y endpoints de la API.
+3. Prueba de integración: se entrena un modelo pequeño con datos sintéticos y se consulta a través del contenedor del servicio, verificando que se puedan obtener los 5 estados y la alerta de enfermedad huérfana.
+4. Construcción de las imágenes Docker y `terraform plan`, cuyo resultado se publica como comentario en el *pull request*.
+5. El *pull request* solo se puede integrar si todo lo anterior pasa y lo aprueba otro integrante del equipo. Los cambios en `config/criterios.yaml` requieren además la aprobación de un médico validador.
+
+*Flujo 2 — En cada integración a `main` (CD):*
+1. Se construyen las imágenes, etiquetadas con el *hash* corto del commit, y se publican en Amazon ECR, que las analiza en busca de vulnerabilidades conocidas.
+2. Se aplica la infraestructura (`terraform apply`) y se despliega el servicio en **staging**.
+3. **Pruebas de humo** en *staging*: verificación de estado del servicio y predicción de un conjunto fijo de casos con resultado conocido, uno por estado.
+4. **Aprobación manual** de un integrante del equipo para pasar a producción.
+5. Despliegue en **producción** de forma gradual: las tareas nuevas reemplazan a las anteriores solo si pasan las verificaciones de salud; si fallan, el despliegue se revierte automáticamente.
+
+El prototipo implementado ya aplica una versión reducida de ambos flujos: pruebas con pytest y comentarios en cada *pull request*, y publicación de la imagen en cada integración a `main` (ver [`docs/servicio-docker.md`](docs/servicio-docker.md)).
+
+**Suposiciones.**
+- Globales: S3 (equipo pequeño), S4 (regulación), S6 (acceso a la nube).
+- Propias:
+  - **E8-a.** El repositorio está en GitHub, con un plan que permite ambientes con aprobadores obligatorios (incluido en repositorios públicos o en planes de pago para repositorios privados). *Implicación:* si no se cuenta con ese plan, la aprobación manual de producción se reemplaza por un *pull request* aprobado sobre una rama de producción.
+  - **E8-b.** *Staging* replica la configuración de producción a menor escala y **solo usa datos sintéticos**. *Implicación:* duplica parte del costo de infraestructura, pero evita exponer datos de salud en un ambiente de pruebas.
+
+**Decisiones y justificación.**
+- **Separar el despliegue del código y el del modelo.** Son ciclos con ritmos y responsables distintos: el código cambia cuando el equipo lo decide; el modelo, cuando el monitoreo o los nuevos datos lo justifican y el médico lo aprueba.
+- **Aprobación manual antes de producción.** En un sistema clínico, un error en producción afecta a pacientes; un minuto de revisión humana es un costo menor.
+- **Infraestructura como código.** Toda la infraestructura de AWS queda descrita en archivos revisables por *pull request*, lo que permite reconstruirla, auditar cambios y crear *staging* idéntico a producción.
+
+**Tecnologías.**
+
+| Tecnología | Uso | Por qué | Alternativas descartadas |
+| :--- | :--- | :--- | :--- |
+| GitHub y GitHub Actions | Repositorio, revisiones y ejecución de los flujos de CI/CD. | El equipo ya lo usa en el prototipo; integrado con los *pull requests* y sin servidores propios. | Jenkins: requiere operar un servidor. AWS CodePipeline: obligaría a mover el flujo de revisión fuera de GitHub. |
+| ruff y pytest | Análisis estático y pruebas automatizadas. | Rápidos y estándar en Python; pytest ya se usa en el prototipo. | — |
+| Docker | Empaquetado de servicio, entrenamiento y procesos batch. | El mismo artefacto corre en CI, en AWS y en el computador del médico (E9). | — |
+| Amazon ECR | Registro privado de imágenes para producción. | Privado, en la misma región que el resto de la infraestructura, con permisos de IAM y análisis de vulnerabilidades. El prototipo usa GitHub Packages, suficiente para una imagen pública de demostración. | GitHub Packages en producción: permisos fuera de IAM y descargas desde fuera de AWS en cada despliegue. |
+| Terraform (estado en S3 con bloqueo) | Infraestructura como código. | Declarativo, ampliamente usado y con `plan` revisable antes de aplicar cambios; no ata la definición de infraestructura a un solo proveedor. | AWS CloudFormation: más verboso y exclusivo de AWS. AWS CDK: requiere programar la infraestructura, más complejo de revisar. Configuración manual en la consola: no es reproducible ni auditable. |
+| OIDC entre GitHub Actions y AWS | Autenticación de los flujos en AWS. | Credenciales temporales por ejecución, sin llaves de acceso guardadas en GitHub. | Llaves de acceso de larga duración: riesgo de filtración. |
+| GitHub Environments | Aprobación manual antes de producción. | Integrado en GitHub Actions, con registro de quién aprobó cada despliegue. | — |
 
 #### E9. Despliegue y *serving*
 
@@ -477,7 +537,65 @@ El pipeline sigue el ciclo de vida de Machine Learning: **diseño → datos → 
 
 #### T1. Orquestación
 
-> Pendiente.
+**Objetivo.** Ejecutar sin intervención manual los procesos recurrentes del pipeline: dispararlos en el momento correcto, encadenar sus pasos, reintentar los que fallen y avisar al equipo cuando algo no se pueda recuperar.
+
+**Entradas → Salidas.** Horarios y eventos (llegada de un lote, alerta de *drift*, nuevos casos confirmados) → ejecuciones de los flujos, con historial de cada paso y notificaciones de falla.
+
+**Modos de procesamiento.** El pipeline combina dos modos, y ninguno requiere *streaming*:
+- **Batch:** ingesta, validación, monitoreo y entrenamiento. Se ejecutan por horario o por evento, y los coordina esta etapa.
+- **En línea (petición-respuesta):** la inferencia durante la consulta (E9). No pasa por el orquestador.
+
+**Flujos orquestados.**
+
+| Flujo | Disparador | Pasos | Etapas |
+| :--- | :--- | :--- | :--- |
+| **F1. Validación de lotes** | Llegada de un archivo a la zona `landing` de S3. | Validar el lote → mover registros a `curated` o `quarantine` → generar reporte de calidad → notificar si se retiene el lote. | E3 |
+| **F2. Monitoreo diario** | Horario: todos los días a las 6:00. | Calcular *drift* y calidad sobre los datos y predicciones del día anterior → publicar métricas → disparar alertas si se superan umbrales. | E10 |
+| **F3. Reentrenamiento** | Horario mensual, alerta de *drift* de F2 o acumulación de nuevos casos confirmados (E11). | Construir y versionar el conjunto de datos → entrenar → evaluar → registrar como `challenger` → **esperar la aprobación del médico** → promover a `champion`. | E4–E7, E12 |
+| **F4. Fuentes externas** | Horario: trimestral (SIVIGILA) y semestral (Orphadata). | Descargar → seudonimizar o actualizar perfiles → validar. | E1, E3 |
+
+**Proceso.**
+1. **EventBridge** dispara cada flujo: con reglas sobre eventos (por ejemplo, la creación de un objeto en S3 o una alerta de monitoreo) o con horarios (EventBridge Scheduler).
+2. **Step Functions** ejecuta cada flujo como una máquina de estados: llama a cada paso, espera su resultado y decide el siguiente.
+3. Cada paso corre en el servicio adecuado:
+   - procesos batch (validación, características, monitoreo): tareas de **ECS Fargate** con las imágenes de `jobs/`;
+   - entrenamiento: **SageMaker Training Jobs** (E5).
+4. **Reintentos:** cada paso se reintenta hasta 3 veces con espera creciente ante fallas transitorias.
+5. **Notificaciones:** si un paso falla definitivamente, se envía un aviso al equipo por correo y por el canal de chat del equipo.
+6. **Aprobación humana dentro del flujo:** en F3, Step Functions pausa la ejecución y envía al médico validador el enlace al reporte de evaluación (E6). La ejecución continúa solo cuando el médico aprueba o rechaza, sin que ningún servidor quede esperando.
+7. Las máquinas de estados se definen como código en `pipelines/` y se despliegan con CI/CD (E8), igual que el resto de la infraestructura.
+
+**Suposiciones.**
+- Globales: S3 (equipo pequeño), S6 (acceso a la nube).
+- Propias:
+  - **T1-a.** El número de flujos es bajo (4) y cambia poco. *Implicación:* no se necesita un orquestador con interfaz para que muchos equipos creen y administren cientos de flujos.
+  - **T1-b.** Los procesos batch caben en la memoria de una sola tarea (hasta 120 GB en Fargate). *Implicación:* no se requiere procesamiento distribuido; si el volumen creciera varios órdenes de magnitud, se reevaluaría (ver alternativas).
+
+**Decisiones y justificación.**
+- **Un orquestador dedicado en lugar de *cron* en GitHub Actions.** GitHub Actions es el lugar correcto para CI/CD (E8), pero no para operar el sistema: sus horarios pueden retrasarse, se desactivan automáticamente después de 60 días sin actividad en repositorios públicos, y esperar trabajos largos consume minutos de ejecución. Separar CI/CD de la operación también simplifica el análisis de fallas.
+- **Step Functions además de EventBridge.** EventBridge por sí solo puede disparar cada paso cuando termina el anterior, pero el flujo quedaría repartido en reglas sueltas, sin reintentos ni manejo de errores centralizados, y sería difícil ver dónde falló una ejecución. Step Functions muestra cada ejecución como un diagrama con el estado de cada paso.
+- **Servicios sin servidor (*serverless*).** No hay máquinas que mantener ni costo fijo: con 4 flujos y unas pocas ejecuciones diarias, el costo de orquestación es de pocos dólares al mes.
+- **ECS Fargate para los procesos batch, no AWS Lambda.** Lambda limita cada ejecución a 15 minutos y 10 GB de memoria, un riesgo para procesar 1–2 millones de registros con pandas; Fargate no tiene límite de duración y usa las mismas imágenes Docker del resto del pipeline.
+
+**Tecnologías.**
+
+| Tecnología | Uso | Por qué |
+| :--- | :--- | :--- |
+| Amazon EventBridge (reglas y Scheduler) | Disparo de los flujos por evento o por horario. | Sin servidor, integrado con S3, CloudWatch y Step Functions. |
+| AWS Step Functions | Coordinación de los pasos, reintentos, manejo de errores, espera de la aprobación del médico e historial de ejecuciones. | Sin servidor, con integración directa con ECS y SageMaker, y visualización de cada ejecución. |
+| Amazon ECS Fargate | Ejecución de los procesos batch en contenedores. | Sin límite de duración, sin servidores que administrar, y reutiliza las imágenes de CI/CD. |
+| Amazon SNS | Notificaciones de falla y de aprobación pendiente. | Envía el mismo aviso a correo y a canales de chat. |
+
+**Alternativas evaluadas.**
+
+| Alternativa | Por qué se descartó |
+| :--- | :--- |
+| GitHub Actions programado | Horarios no garantizados, desactivación automática por inactividad y mezcla de CI/CD con operación (ver decisiones). |
+| Solo EventBridge | Flujo disperso, sin reintentos ni visibilidad centralizada. |
+| Amazon SageMaker Pipelines | Cubre solo los pasos de ML (F3); la ingesta y el monitoreo necesitarían otro orquestador, y el equipo tendría que operar dos. |
+| Prefect o Dagster | Buena experiencia de desarrollo, pero requieren operar su servidor o pagar su servicio, sin beneficio adicional para 4 flujos. |
+| **Apache Airflow** (Amazon MWAA o autogestionado) | Es el estándar de la industria y el que propone el ejemplo de referencia del curso. Sin embargo, MWAA tiene un costo fijo de cientos de dólares al mes aunque no se ejecute ningún flujo, y la versión autogestionada exige mantener servidor web, planificador, base de datos y *workers*. Para 4 flujos y un equipo de 3 personas, es sobredimensionado. **Sería la opción adecuada** si el número de flujos creciera a decenas, si varios equipos compartieran el orquestador, o si parte del pipeline debiera correr en la infraestructura propia de los hospitales o en más de una nube, porque Airflow no depende de un proveedor. |
+| **Apache Spark** | Ver E1: el volumen de datos cabe en una sola máquina. Se reevaluaría junto con Airflow si los datos crecieran varios órdenes de magnitud. |
 
 #### T2. Seguridad y cumplimiento normativo
 
