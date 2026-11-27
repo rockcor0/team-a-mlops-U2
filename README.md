@@ -71,7 +71,7 @@ El problema planteado es abierto. Estas suposiciones aplican a todo el pipeline;
 | **S4** | Aplica la regulación colombiana: los datos de salud son **datos sensibles** según la Ley 1581 de 2012 (Habeas Data), y el sistema podría clasificarse como **software dispositivo médico** ante el INVIMA. | La anonimización es obligatoria antes de que los datos lleguen al entorno de entrenamiento. Debe existir trazabilidad completa entre cada versión del modelo, los datos con que se entrenó y las predicciones que emitió. |
 | **S5** | Las **etiquetas reales llegan tarde**: el diagnóstico confirmado (laboratorio, panel genético, evolución) puede tardar semanas o meses. | El desempeño real del modelo (*concept drift*) no se puede medir en tiempo real. El monitoreo se apoya en señales indirectas: drift de las variables de entrada, distribución de las predicciones y nivel de confianza. |
 | **S6** | La organización **tiene acceso a un proveedor de nube** y puede alojar los datos anonimizados en una región que cumpla la regulación. | El entrenamiento, el registro de modelos y el servicio centralizado se ejecutan en la nube. La elección del proveedor se justifica en la etapa de despliegue. |
-| **S7** | El **modo local** se ejecuta en el computador de un consultorio: ~4 GB de RAM, sin GPU y con conectividad intermitente. | El modelo que se despliega localmente debe ser liviano y funcionar sin conexión. Los componentes pesados (por ejemplo, la búsqueda por similitud sobre perfiles de enfermedades huérfanas a gran escala) solo están disponibles en el modo nube. |
+| **S7** | El **modo local** se ejecuta en el computador de un consultorio: ~4 GB de RAM, sin GPU y con conectividad intermitente. | El modelo que se despliega localmente debe ser liviano y funcionar sin conexión. Por eso todos los componentes del modelo se eligen para correr en CPU y con poca memoria (ver E5), y el mismo modelo sirve para ambos modos. |
 
 ## 3. Diagrama General del Pipeline
 
@@ -331,15 +331,123 @@ El pipeline sigue el ciclo de vida de Machine Learning: **diseño → datos → 
 
 #### E5. Entrenamiento y experimentación
 
-> Pendiente.
+**Objetivo.** Entrenar un modelo que clasifique el estado clínico del paciente con buen desempeño en las enfermedades comunes, y que además alerte sobre posibles enfermedades huérfanas a pesar de los pocos casos disponibles.
+
+**Entradas → Salidas.** Conjunto de entrenamiento versionado (E4) → **paquete de modelo candidato** (*challenger*) con tres componentes, más los experimentos registrados con sus parámetros, métricas y versión de datos.
+
+**Arquitectura del modelo.** Ningún algoritmo único resuelve bien los dos extremos del problema, por lo que el paquete combina tres componentes:
+
+| Componente | Qué resuelve | Técnica | Por qué esta técnica |
+| :--- | :--- | :--- | :--- |
+| **1. Clasificador de estado clínico** | Asigna uno de los 5 estados y una probabilidad para cada uno. | LightGBM con pesos por clase y calibración de probabilidades (isotónica). | Es de los algoritmos con mejor desempeño en datos tabulares, maneja valores faltantes, entrena en minutos en CPU, el modelo pesa pocos megabytes y es compatible con SHAP. |
+| **2. Buscador de enfermedades huérfanas por similitud** | Compara los síntomas HPO del paciente con los perfiles de ~6.000 enfermedades raras de Orphanet y devuelve las más parecidas. | Similitud del coseno entre el vector de síntomas del paciente y el perfil de cada enfermedad, ponderando cada síntoma por la frecuencia con que Orphanet lo reporta en esa enfermedad. | No necesita casos de entrenamiento: funciona aunque una enfermedad tenga cero pacientes en la red. Los casos confirmados (E11) se usan para ajustar el umbral de la alerta, no para aprender la enfermedad desde cero. |
+| **3. Detector de casos atípicos** | Identifica pacientes cuyo cuadro no se parece a los casos conocidos de enfermedades comunes. | Isolation Forest sobre las mismas variables del clasificador. | Liviano, sin etiquetas y efectivo en datos tabulares; un caso atípico con baja confianza del clasificador es una señal de posible enfermedad rara. |
+
+**Regla de la alerta de enfermedad huérfana.** Se activa si (a) la similitud con alguna enfermedad rara supera el umbral τ, o (b) el paciente es atípico **y** la probabilidad máxima del clasificador es baja. Los umbrales se eligen en el conjunto de validación para cumplir el Recall y la precisión fijados en E0. La alerta incluye las 3 enfermedades raras más parecidas, como sugerencia para que el médico considere estudios adicionales.
+
+**Proceso.**
+1. **Partición de datos sin fuga:**
+   - Prueba temporal: los últimos 3 meses de datos se reservan como conjunto de prueba, para simular el desempeño con pacientes futuros.
+   - Por paciente: todas las consultas de un mismo paciente quedan en el mismo conjunto (validación cruzada estratificada por grupos), para que el modelo no "reconozca" pacientes en lugar de aprender patrones.
+2. **Tratamiento del desbalance:** pesos por clase inversamente proporcionales a la frecuencia de cada estado.
+3. **Búsqueda de hiperparámetros:** búsqueda bayesiana con un presupuesto fijo (por ejemplo, 50 intentos), optimizando el F1 macro con la restricción de Recall de E0.
+4. **Calibración** de las probabilidades del clasificador sobre el conjunto de validación.
+5. **Ajuste de los umbrales de la alerta** de enfermedad huérfana (componentes 2 y 3).
+6. **Empaquetado:** los tres componentes, junto con el paquete de características (E4), se guardan como un único artefacto de modelo.
+7. **Registro de cada experimento:** parámetros, métricas, hash de los datos (DVC), commit del código y artefactos.
+
+**Suposiciones.**
+- Globales: S2 (datos tabulares), S3 (equipo pequeño), S5 (etiquetas tardías), S7 (modo local liviano).
+- Propias:
+  - **E5-a.** Los perfiles de Orphanet describen bien la presentación de cada enfermedad rara en la población de la red. *Implicación:* si una enfermedad se presenta distinto en Colombia, la similitud fallará; los casos confirmados (E11) permiten detectar esas diferencias y ajustar los umbrales.
+  - **E5-b.** Los 3 meses más recientes son representativos de los pacientes futuros. *Implicación:* si ocurre un cambio brusco (por ejemplo, una epidemia), el conjunto de prueba deja de serlo; el monitoreo (E10) lo detecta como *drift*.
+  - **E5-c.** Con decenas de casos por enfermedad huérfana, las métricas de ese grupo tienen alta varianza. *Implicación:* se reportan con intervalos de confianza (*bootstrap*), y las decisiones del *quality gate* consideran el límite inferior del intervalo, no solo el valor puntual.
+
+**Decisiones y justificación.**
+- **Similitud con perfiles en lugar de aprendizaje *few-shot* con redes neuronales** (propuesto en la versión 1). Las redes prototípicas requieren GPU, más casos de los disponibles y un equipo con experiencia en *deep learning*; la similitud sobre HPO resuelve el mismo problema con conocimiento médico ya curado, corre en cualquier computador y es fácil de explicar al médico ("estos síntomas coinciden con los de la enfermedad X").
+- **Pesos por clase en lugar de SMOTE** (propuesto en la versión 1). Generar pacientes sintéticos puede producir combinaciones de síntomas clínicamente imposibles, y si se aplica antes de la partición, filtra información al conjunto de prueba.
+- **Un único paquete de modelo para nube y modo local.** Todos los componentes corren en CPU y ocupan pocos megabytes (S7), lo que evita mantener dos modelos distintos.
+- **Entrenamiento con trabajos bajo demanda.** El entrenamiento se ejecuta pocas veces al mes (E12); pagar solo por esos minutos es más barato que mantener una máquina encendida.
+
+**Tecnologías.**
+
+| Tecnología | Uso | Por qué | Alternativas descartadas |
+| :--- | :--- | :--- | :--- |
+| LightGBM | Clasificador de estado clínico. | Alto desempeño en datos tabulares, rápido en CPU y modelo liviano. | XGBoost: desempeño similar, pero entrenamiento más lento en CPU para este tamaño de datos. Redes neuronales: no superan a los árboles en datos tabulares de este tamaño y son menos explicables. |
+| scikit-learn | Isolation Forest, calibración, partición estratificada por grupos y métricas. | Estándar de la industria, ya usado en el paquete de características (E4). | — |
+| NumPy / SciPy (matrices dispersas) | Búsqueda por similitud sobre los perfiles HPO. | ~6.000 enfermedades por unos miles de síntomas caben en memoria como matriz dispersa; la búsqueda toma milisegundos. | Base de datos vectorial (por ejemplo, OpenSearch o Pinecone): pensada para millones de vectores; aquí sería un servicio adicional sin beneficio. |
+| Optuna | Búsqueda de hiperparámetros. | Búsqueda bayesiana con pocas líneas de código y sin servidor; registra cada intento en MLflow. | Búsqueda en malla: muchos más entrenamientos para el mismo resultado. SageMaker Automatic Model Tuning: agrega costo y configuración para un problema que cabe en un solo trabajo. |
+| Amazon SageMaker Training Jobs (instancias CPU, con capacidad *spot*) | Ejecución del entrenamiento. | Se paga solo por la duración del trabajo y la capacidad *spot* reduce aún más el costo; el código de entrenamiento corre en una imagen Docker construida por CI/CD (E8). | Instancia EC2 permanente: costo fijo aunque no se entrene. GPU: innecesaria para los componentes elegidos. |
+| Amazon SageMaker Studio (JupyterLab) | Exploración y experimentación de los científicos de datos. | Acceso controlado por IAM a los datos de `curated` sin descargarlos a computadores personales (S4); las instancias se apagan automáticamente por inactividad. | Notebooks en los computadores del equipo: los datos de salud saldrían del entorno controlado. |
+| MLflow (seguimiento de experimentos) | Registro de parámetros, métricas, versión de datos y artefactos de cada entrenamiento. | Ver E7. | — |
 
 #### E6. Evaluación y *quality gate*
 
-> Pendiente.
+**Objetivo.** Decidir con criterios objetivos y verificables si un modelo candidato puede reemplazar al modelo en producción.
+
+**Entradas → Salidas.** Modelo candidato (*challenger*) y modelo en producción (*champion*) → decisión **aprobado / rechazado**, con un reporte de evaluación que queda guardado junto al modelo.
+
+**Proceso.**
+1. **Métricas técnicas** sobre el conjunto de prueba temporal (E5): Recall y precisión por estado, F1 macro, PR-AUC, matriz de confusión y error de calibración (ECE). Para la alerta de enfermedad huérfana: Recall y precisión, con intervalos de confianza (E5-c).
+2. **Comparación contra los umbrales** de `config/criterios.yaml` (E0). Si cualquier criterio no se cumple, el candidato se rechaza.
+3. **Sesgo y equidad:** las mismas métricas se calculan por subgrupo (sexo, grupo de edad, zona urbana / rural y hospital). Si la diferencia de Recall entre subgrupos supera el umbral de E0, el candidato se rechaza.
+4. **Comparación *champion* vs. *challenger*** sobre el mismo conjunto de prueba. El candidato se aprueba solo si cumple todos los criterios **y** no empeora el Recall de ningún estado crítico (`AGUDA`, `CRÓNICA`, `TERMINAL`) en más de 1 punto porcentual frente al modelo en producción.
+5. **Explicabilidad:** se generan la importancia global de las variables y explicaciones individuales (SHAP) para una muestra de casos, incluidos todos los errores en estados críticos.
+6. **Validación clínica:** un médico validador revisa el reporte y la muestra de explicaciones, y confirma que las decisiones del modelo son coherentes con la semiología médica (por ejemplo, que la fiebre alta pese en `ENFERMEDAD AGUDA` y no en `NO ENFERMO`). Su aprobación queda registrada en el registro de modelos (E7) con su nombre y la fecha.
+7. Si el candidato se rechaza, el reporte indica qué criterio falló y el equipo vuelve a E5.
+
+**Suposiciones.**
+- Globales: S1 (apoyo al diagnóstico), S4 (regulación), S5 (etiquetas tardías).
+- Propias:
+  - **E6-a.** Existe al menos un médico validador disponible para revisar cada candidato en un plazo de una semana. *Implicación:* el reentrenamiento (E12) no puede ser 100 % automático; un modelo nuevo tarda días, no minutos, en llegar a producción. Para este problema es aceptable: la seguridad del paciente pesa más que la velocidad.
+  - **E6-b.** Los subgrupos de equidad tienen suficientes casos para medir. *Implicación:* los subgrupos con menos de 30 casos confirmados se reportan, pero no bloquean la aprobación, y se marcan para revisión manual.
+
+**Decisiones y justificación.**
+- **La aprobación humana es el último paso, no el primero.** Los criterios automáticos descartan rápido los candidatos claramente malos, y el médico solo revisa los que ya pasaron, lo que hace viable su participación con un equipo pequeño.
+- **No empeorar los estados críticos frente al modelo actual.** Un modelo con mejor F1 macro, pero que omite más casos agudos, sería un retroceso clínico.
+- **Equidad como criterio bloqueante.** Es uno de los problemas de los modelos en producción (sesgo y equidad) y, en salud, un modelo que funciona peor en zonas rurales profundiza una desigualdad existente.
+
+**Tecnologías.**
+
+| Tecnología | Uso | Por qué | Alternativas descartadas |
+| :--- | :--- | :--- | :--- |
+| scikit-learn (métricas) | Recall, precisión, F1, PR-AUC, matriz de confusión y calibración. | Ya forma parte del stack (E4, E5). | — |
+| Fairlearn | Métricas por subgrupo y diferencias entre subgrupos. | Calcula cualquier métrica de scikit-learn por subgrupo en pocas líneas. | Cálculo manual por subgrupo: más código propio que mantener y probar. |
+| SHAP | Explicaciones globales e individuales. | Estándar para modelos de árboles (TreeExplainer, rápido y exacto); la misma explicación se muestra al médico en producción (E9). | LIME: explicaciones aproximadas e inestables entre ejecuciones, menos adecuadas para auditoría. |
+| MLflow | Reporte de evaluación como artefacto del modelo y registro de la aprobación del médico. | Ver E7. | — |
 
 #### E7. Registro de modelos
 
-> Pendiente.
+**Objetivo.** Guardar cada modelo con toda la información necesaria para reproducirlo, auditarlo, desplegarlo y revertirlo.
+
+**Entradas → Salidas.** Modelo aprobado en E6 → versión registrada con el alias `champion`, lista para que la tome el despliegue (E9).
+
+**Proceso.**
+1. Cada candidato que llega a E6 se registra como una nueva versión, con el alias `challenger`.
+2. Cada versión guarda:
+   - el artefacto del modelo (los tres componentes de E5 y el paquete de características);
+   - el hash del conjunto de datos (DVC);
+   - el commit del código de entrenamiento;
+   - la imagen Docker usada para entrenar;
+   - las métricas y el reporte de evaluación (E6);
+   - la aprobación del médico validador.
+3. Al aprobarse, el alias `champion` pasa a la nueva versión. La versión anterior se conserva con el alias `anterior`.
+4. **Reversión (*rollback*):** si el nuevo modelo presenta problemas en producción, basta con devolver el alias `champion` a la versión `anterior`; el despliegue (E9) toma el cambio sin reconstruir nada.
+
+**Suposiciones.**
+- Globales: S3 (equipo pequeño), S4 (regulación), S6 (acceso a la nube).
+- Propias:
+  - **E7-a.** Todas las versiones de modelos que estuvieron en producción se conservan indefinidamente. *Implicación:* el costo de almacenamiento crece, pero es bajo (pocos megabytes por versión) y es necesario para auditar cualquier predicción pasada (S4).
+
+**Decisiones y justificación.**
+- **Alias en lugar de copiar archivos entre entornos.** El despliegue siempre pide "el `champion`", así que promover o revertir un modelo es un cambio de una línea de metadatos, sin riesgo de copiar el archivo equivocado.
+- **MLflow gestionado en lugar de un servidor propio.** Un servidor MLflow autogestionado exige que el equipo de 3 personas administre la máquina, la base de datos, las copias de seguridad y las actualizaciones; la versión gestionada elimina esa carga.
+
+**Tecnologías.**
+
+| Tecnología | Uso | Por qué | Alternativas descartadas |
+| :--- | :--- | :--- | :--- |
+| MLflow gestionado en Amazon SageMaker (seguimiento de experimentos y registro de modelos) | Experimentos (E5), reportes de evaluación (E6) y versiones de modelos con alias. | MLflow es el estándar abierto de seguimiento y registro de modelos; la versión gestionada de AWS se integra con IAM y S3 sin servidor que mantener. Si en el futuro se cambia de proveedor, los experimentos y modelos siguen en un formato abierto. | MLflow en una instancia EC2 propia: carga de mantenimiento para el equipo. Amazon SageMaker Model Registry: nativo de AWS, pero separado de la interfaz de experimentos de MLflow, lo que obligaría a usar dos herramientas. Weights & Biases: servicio externo de pago, con los metadatos de salud fuera de la cuenta de AWS. |
 
 ### Fase de Despliegue
 
