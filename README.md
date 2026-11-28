@@ -350,7 +350,33 @@ El prototipo ya implementa una versión reducida de ambos flujos (ver [`docs/ser
 
 #### E9. Despliegue y consumo del modelo
 
-> Pendiente.
+**Objetivo.** Entregar la predicción al médico en menos de 1 segundo durante la consulta, tanto desde la nube como desde un computador sin conexión estable.
+
+**Una sola imagen, dos modos.** El servicio es una API REST en Flask, evolución directa del prototipo, empaquetada en **una única imagen Docker**. La imagen no contiene el modelo: al arrancar descarga el `champion` del registro (E7). Ambos modos usan el mismo paquete de características (E4) y el mismo esquema de validación de las peticiones (E3).
+
+| | **Modo nube (por defecto)** | **Modo local** |
+| :--- | :--- | :--- |
+| **Para quién** | Hospitales y consultorios con conexión estable; sistemas de historia clínica que se integren por API. | Consultorios rurales con conectividad intermitente (S7). |
+| **Dónde corre** | AWS `sa-east-1` (São Paulo, la región más cercana a Colombia): ECS Fargate, 2 tareas (1 vCPU y 2 GB cada una) en 2 zonas de disponibilidad, detrás de un Application Load Balancer con HTTPS. Escala hasta 4 tareas por uso de CPU. | El computador del consultorio (~4 GB de RAM, sin GPU) con Docker; el área de TI del hospital la instala una vez. |
+| **Acceso** | Médicos con usuario y contraseña (Amazon Cognito); sistemas externos con credenciales de cliente OAuth. AWS WAF filtra el tráfico malicioso. | Solo desde el mismo computador (`localhost`). |
+| **Actualización del modelo** | Al promover un nuevo `champion`, F3 (T1) fuerza un nuevo despliegue de ECS: arrancan tareas con el nuevo modelo y se retiran las anteriores sin cortar el servicio. | Al haber conexión, revisa una vez al día si hay un nuevo `champion` y lo descarga; sin conexión sigue con el último modelo descargado. |
+| **Registro de predicciones** | Cada predicción (sin identificadores del paciente) se escribe en CloudWatch Logs con la versión del modelo; F2 la lleva a S3 para el monitoreo (E10). | Se guarda en un archivo local, como el prototipo, y se sincroniza a S3 cuando vuelve la conexión. |
+
+**Respuesta de la API (`POST /predecir`).** Estado clínico con la probabilidad de cada estado, nivel de confianza, alerta de enfermedad huérfana con las 3 enfermedades más parecidas, los 3 factores que más pesaron (SHAP) y la versión del modelo. Si la petición no cumple el esquema, se responde con error y no se predice. El contrato de la API se documenta en un archivo OpenAPI versionado con el código, para que los hospitales integren sus sistemas.
+
+**Suposiciones.**
+- **E9-a.** El formulario y la API no reciben nombre ni documento del paciente; el hospital asocia la predicción a su historia clínica con su propio identificador. *Implicación:* el servicio nunca maneja datos que identifiquen directamente al paciente (S4).
+- **E9-b.** Un consultorio puede pasar días sin conexión. *Implicación:* el modelo local puede quedar desactualizado; la interfaz muestra la fecha del modelo en uso y avisa si tiene más de 30 días.
+
+**Decisiones tecnológicas.**
+
+| Decisión | Justificación | Descartado |
+| :--- | :--- | :--- |
+| Flask con Gunicorn | Continuidad con el prototipo que el equipo ya construyó y probó; con pocas predicciones por segundo, su desempeño sobra. Gunicorn reemplaza el servidor de desarrollo de Flask. | FastAPI: documentación OpenAPI automática, pero obligaría a reescribir el servicio sin una ganancia que lo justifique a esta escala. |
+| Una sola imagen para los dos modos | Se prueba y se mantiene un solo artefacto; el médico obtiene la misma predicción en la nube y en local (S7). | Un ejecutable o aplicación de escritorio aparte para el modo local: doble código y doble validación. |
+| ECS Fargate para el servicio en la nube | Contenedores sin servidores que administrar, con la misma tecnología de los procesos batch (T1). | Amazon EKS: Kubernetes es sobredimensionado para un servicio de 2 a 4 tareas. Endpoints de SageMaker: más costosos para un servicio siempre activo, y solo exponen la ruta de inferencia, así que el formulario web necesitaría otro servicio. AWS Lambda: arranques en frío que comprometen la latencia de 1 segundo con un modelo cargado en memoria. |
+| Amazon Cognito y AWS WAF | Autenticación y protección gestionadas, integradas con el balanceador, sin código propio de seguridad. | Usuarios y contraseñas gestionados por la aplicación: riesgo de seguridad y más código que mantener. |
+| Docker en el modo local | Es la misma imagen de producción. Rancher Desktop o Podman sirven como alternativa sin costo si la licencia de Docker Desktop no aplica para la institución. | Instalar Python y dependencias en cada computador: difícil de mantener igual en todos los consultorios. |
 
 ### Fase de Monitoreo y Mejora Continua
 
