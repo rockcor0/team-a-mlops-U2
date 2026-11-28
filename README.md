@@ -382,7 +382,49 @@ El prototipo ya implementa una versión reducida de ambos flujos (ver [`docs/ser
 
 #### E10. Monitoreo
 
-> Pendiente.
+**Objetivo.** Detectar a tiempo que el servicio falla, que los datos cambiaron o que el modelo perdió desempeño, y saber qué hacer en cada caso.
+
+**Qué se vigila.** Cuatro capas, de la más inmediata a la más tardía:
+
+| Capa | Señales | Umbral → acción |
+| :--- | :--- | :--- |
+| **1. Servicio** | Latencia p95, errores 5xx, disponibilidad, CPU y memoria. | p95 > 1 s o errores > 1 % → alerta inmediata al equipo. |
+| **2. Calidad de las entradas** | Nulos, valores fuera de rango y peticiones rechazadas por el esquema (E3), por hospital. | Rechazos > 5 % en un hospital → alerta (posible cambio en su sistema de origen). |
+| **3. *Drift* de datos y de predicciones** | Variables numéricas: Kolmogorov-Smirnov y distancia de Wasserstein. Variables categóricas y síntomas HPO: divergencia de Jensen-Shannon. Además, la distribución de los estados predichos, la confianza media y la tasa de alertas de enfermedad huérfana. Todo se compara con los datos de entrenamiento del `champion`. | *Drift* en ≥ 30 % de las variables, o en una variable crítica (temperatura, biomarcadores) → alerta y evaluación de reentrenamiento (E11). |
+| **4. Desempeño real y equidad** | Recall por estado y diferencia de Recall entre subgrupos (Fairlearn), calculados con los diagnósticos confirmados a medida que llegan (S5). | Por debajo de los umbrales de E0 → reentrenamiento o *rollback* a la versión `anterior` (E7). |
+
+Las capas 1 y 2 se miden en tiempo real; la 3, cada día en el flujo F2 (T1); la 4, cada mes, porque depende de las etiquetas confirmadas.
+
+**Tipos de *concept drift*.** La relación entre síntomas y estado clínico también cambia. Cada tipo se detecta de forma distinta:
+
+| Tipo | Ejemplo en este dominio | Cómo se detecta |
+| :--- | :--- | :--- |
+| **Súbito** | Un brote epidémico o un cambio en el protocolo de laboratorio. | Salto en la distribución de predicciones o de una variable de un día a otro. |
+| **Gradual / incremental** | Envejecimiento de la población atendida o nuevos tratamientos. | Tendencia sostenida en la comparación semanal, aunque ningún día supere el umbral. |
+| **Recurrente** | Temporadas de lluvias y picos de dengue. | Se compara también contra la misma temporada del año anterior, para no reentrenar por un patrón que ya se conoce. |
+
+**Análisis de causa raíz.** Ante una alerta, el equipo sigue una guía corta en este orden:
+1. **¿Infraestructura?** Revisar errores y latencia del servicio. Si hay fallas, se atiende como incidente técnico.
+2. **¿Datos de un hospital?** Si el *drift* o los rechazos se concentran en un solo hospital, lo más probable es un cambio en su sistema de origen; se contacta al hospital antes de tocar el modelo.
+3. **¿Modelo?** Si el cambio aparece en toda la red, se evalúa reentrenar (E11). Si el desempeño real cae por debajo de E0, se revierte primero a la versión `anterior` y luego se investiga.
+
+**Dashboards por audiencia.**
+- **Equipo técnico:** dashboard de CloudWatch con las capas 1 y 2.
+- **Equipo de ML:** reporte diario de Evidently con el *drift* por variable (capa 3).
+- **Médicos validadores:** reporte mensual de desempeño real y equidad por subgrupo (capa 4).
+
+**Suposiciones.**
+- **E10-a.** Una fracción de los casos recibe diagnóstico confirmado en un plazo de 1 a 3 meses. *Implicación:* el desempeño real se mide con retraso; mientras tanto, las capas 2 y 3 son la alerta temprana.
+- **E10-b.** Los umbrales de alerta iniciales son una propuesta. *Implicación:* se ajustan tras los primeros meses para evitar la fatiga por falsas alarmas, y se guardan junto a los criterios de E0.
+
+**Decisiones tecnológicas.**
+
+| Decisión | Justificación | Descartado |
+| :--- | :--- | :--- |
+| Evidently AI para *drift* y calidad de datos | Librería abierta que ya implementa Kolmogorov-Smirnov, Wasserstein y Jensen-Shannon, y genera reportes HTML. Corre dentro del flujo F2, sin servidor. | SageMaker Model Monitor: pensado para endpoints de SageMaker, que este pipeline no usa (E9). Arize o WhyLabs: servicios externos de pago, con datos de salud fuera de AWS. |
+| Amazon CloudWatch para el servicio, las métricas y las alarmas | Ya recoge los registros y métricas de ECS y del balanceador, sin componentes adicionales. | Prometheus y Grafana: habría que operarlos y mantenerlos. |
+| Amazon SNS para los avisos | El mismo canal de T1 (correo y chat) para todas las alertas. | Un sistema de guardias como PagerDuty: innecesario para un servicio de apoyo al diagnóstico (S1) con un equipo de 3 personas. |
+| Comparar contra la misma temporada del año anterior | Evita reentrenamientos innecesarios por patrones estacionales conocidos. | Comparar solo contra el entrenamiento: confundiría la estacionalidad con *drift*. |
 
 #### E11. Retroalimentación y reentrenamiento
 
