@@ -2,6 +2,11 @@
 
 Este documento describe el servicio contenerizado que implementa el modo de uso **local** del pipeline propuesto en el [README](../README.md). El modelo es simulado con reglas clínicas: no se entrena ningún modelo de ML.
 
+| Anexo | Contenido |
+| :--- | :--- |
+| [`instrucciones-docker.md`](instrucciones-docker.md) | Construir, correr y detener la imagen; usar la imagen publicada; correr las pruebas. |
+| [`ejemplos-api.md`](ejemplos-api.md) | Peticiones de ejemplo para cada uno de los 5 estados y respuesta de `/estadisticas`. |
+
 ---
 
 ## 1. Finalidad del Servicio
@@ -33,204 +38,45 @@ La función `predecir_estado_paciente` recibe **mínimo 3 parámetros clínicos*
 
 ---
 
-## 3. Instrucciones Paso a Paso: Construir y Correr la Imagen de Docker
-
-### Prerrequisitos
-Tener **Docker** instalado y en ejecución en el sistema (Docker Desktop en Windows/Mac o Docker Engine en Linux).
-
-### Paso 1: Ubicarse en el directorio del proyecto
-Abrir una terminal y navegar a la carpeta donde se encuentra el `Dockerfile`:
-
-```bash
-cd team-a-mlops-U2
-```
-
-### Paso 2: Construir la imagen de Docker (`docker build`)
-Ejecutar el siguiente comando para construir la imagen llamada `servicio-medico-ml`:
+## 3. Construir y Correr la Imagen de Docker
 
 ```bash
 docker build -t servicio-medico-ml:1.0 .
-```
-
-Para verificar que la imagen fue creada correctamente:
-
-```bash
-docker images | grep servicio-medico-ml
-```
-
-### Paso 3: Ejecutar el contenedor (`docker run`)
-Iniciar el contenedor mapeando el puerto `5000` de la máquina local al puerto `5000` del contenedor:
-
-```bash
 docker run -d -p 5000:5000 --name contenedor-medico servicio-medico-ml:1.0
 ```
 
-*(Nota para usuarios de macOS: si el puerto `5000` está ocupado por AirPlay Receiver, puede mapearse cualquier otro puerto local, por ejemplo `-p 5050:5000`, accediendo a `http://localhost:5050`).*
-
-Para conservar las estadísticas de predicciones aunque el contenedor se elimine, se puede montar un volumen en `/app/data`:
-
-```bash
-docker run -d -p 5000:5000 -v "$(pwd)/data:/app/data" --name contenedor-medico servicio-medico-ml:1.0
-```
-
-Para comprobar que el contenedor está corriendo:
-
-```bash
-docker ps
-```
+El paso a paso completo (prerrequisitos, verificación, volumen para conservar estadísticas, imagen publicada y cómo detener el contenedor) está en el anexo [`instrucciones-docker.md`](instrucciones-docker.md).
 
 ---
 
-## 4. Cómo Obtener Respuestas del Modelo (Los 5 Estados Clínicos)
+## 4. Cómo Obtener Respuestas del Modelo
 
-El servicio ofrece **3 formas** de uso para comodidad del médico o evaluador:
+| Forma | Uso | Ejemplo |
+| :--- | :--- | :--- |
+| **Navegador web** | Abrir `http://localhost:5000`, ingresar los valores (o pulsar uno de los 5 botones de casos de prueba) y hacer clic en **"Evaluar Estado del Paciente"**. | — |
+| **`POST /predecir`** | Enviar los parámetros en JSON, con nombre o como lista en `valores`. | `curl -X POST http://localhost:5000/predecir -H "Content-Type: application/json" -d '{"temperatura": 39.1, "duracion_dias": 4, "severidad_dolor": 8, "biomarcador_anormal": 1}'` |
+| **`GET /predecir`** | Enviar los parámetros en la URL, desde el navegador o `curl`. | `http://localhost:5000/predecir?temperatura=39.1&duracion_dias=4&severidad_dolor=8` |
 
-### Opción A: A través del Navegador Web (Interfaz Gráfica para el Médico)
-1. Abrir en cualquier navegador web:  
-   **http://localhost:5000**
-2. Ingresar los valores clínicos del paciente (o pulsar cualquiera de los **5 botones de casos de prueba rápidos** incluidos en la interfaz) y hacer clic en **"Evaluar Estado del Paciente"**.
-
----
-
-### Opción B: A través del Endpoint de API con `POST /predecir` (JSON)
-
-Se pueden enviar los parámetros como un diccionario JSON o como una lista de valores:
-
-#### 1. Obtener estado `NO ENFERMO`
-```bash
-curl -X POST http://localhost:5000/predecir \
-  -H "Content-Type: application/json" \
-  -d '{"temperatura": 36.6, "duracion_dias": 1, "severidad_dolor": 1, "biomarcador_anormal": 0}'
-```
-**Respuesta esperada:**
-```json
-{
-  "estado": "NO ENFERMO",
-  "justificacion": "Signos vitales dentro de rangos normales, sin dolor significativo ni alteraciones en biomarcadores.",
-  "parametros_recibidos": {
-    "biomarcador_anormal": 0,
-    "duracion_dias": 1,
-    "severidad_dolor": 1,
-    "temperatura": 36.6
-  }
-}
-```
-
-#### 2. Obtener estado `ENFERMEDAD LEVE`
-```bash
-curl -X POST http://localhost:5000/predecir \
-  -H "Content-Type: application/json" \
-  -d '{"temperatura": 37.6, "duracion_dias": 3, "severidad_dolor": 4, "biomarcador_anormal": 0}'
-```
-**Respuesta esperada:** `"estado": "ENFERMEDAD LEVE"`
-
-#### 3. Obtener estado `ENFERMEDAD AGUDA`
-```bash
-curl -X POST http://localhost:5000/predecir \
-  -H "Content-Type: application/json" \
-  -d '{"temperatura": 39.1, "duracion_dias": 4, "severidad_dolor": 8, "biomarcador_anormal": 1}'
-```
-**Respuesta esperada:** `"estado": "ENFERMEDAD AGUDA"`
-
-#### 4. Obtener estado `ENFERMEDAD CRÓNICA`
-```bash
-curl -X POST http://localhost:5000/predecir \
-  -H "Content-Type: application/json" \
-  -d '{"temperatura": 37.4, "duracion_dias": 45, "severidad_dolor": 5, "biomarcador_anormal": 1}'
-```
-**Respuesta esperada:** `"estado": "ENFERMEDAD CRÓNICA"`
-
-#### 5. Obtener estado `ENFERMEDAD TERMINAL`
-```bash
-curl -X POST http://localhost:5000/predecir \
-  -H "Content-Type: application/json" \
-  -d '{"temperatura": 37.0, "duracion_dias": 120, "severidad_dolor": 9, "biomarcador_anormal": 1}'
-```
-**Respuesta esperada:** `"estado": "ENFERMEDAD TERMINAL"`
-
-#### Envío alternativo como lista de 3 valores:
-```bash
-curl -X POST http://localhost:5000/predecir \
-  -H "Content-Type: application/json" \
-  -d '{"valores": [39.0, 2, 8]}'
-```
-
----
-
-### Opción C: A través de petición `GET /predecir` (Directo en URL o navegador)
-
-También se puede consultar directamente desde la barra de direcciones del navegador o con `curl`:
-
-- **NO ENFERMO:**  
-  `http://localhost:5000/predecir?temperatura=36.6&duracion_dias=1&severidad_dolor=1`
-- **ENFERMEDAD LEVE:**  
-  `http://localhost:5000/predecir?temperatura=37.6&duracion_dias=3&severidad_dolor=4`
-- **ENFERMEDAD AGUDA:**  
-  `http://localhost:5000/predecir?temperatura=39.1&duracion_dias=4&severidad_dolor=8`
-- **ENFERMEDAD CRÓNICA:**  
-  `http://localhost:5000/predecir?temperatura=37.4&duracion_dias=45&severidad_dolor=5`
-- **ENFERMEDAD TERMINAL:**  
-  `http://localhost:5000/predecir?temperatura=37.0&duracion_dias=120&severidad_dolor=9&biomarcador_anormal=1`
+La respuesta incluye el `estado`, su `justificacion` y los `parametros_recibidos`. El anexo [`ejemplos-api.md`](ejemplos-api.md) tiene una petición por cada uno de los 5 estados.
 
 ---
 
 ## 5. Reporte de Estadísticas de las Predicciones (`GET /estadisticas`)
 
-Cada predicción realizada (desde la interfaz web o desde `/predecir`) se exporta como una línea JSON en el archivo `/app/data/predicciones.jsonl` del contenedor (configurable con la variable de entorno `RUTA_ESTADISTICAS`). Las peticiones con datos inválidos no se registran.
-
-El reporte se obtiene en el navegador (también hay un enlace en la interfaz web) o con `curl`:
-
-```bash
-curl http://localhost:5000/estadisticas
-```
-
-**Respuesta esperada:**
-```json
-{
-  "fecha_ultima_prediccion": "2026-11-19T20:14:38-05:00",
-  "predicciones_por_categoria": {
-    "ENFERMEDAD AGUDA": 1,
-    "ENFERMEDAD CRÓNICA": 0,
-    "ENFERMEDAD LEVE": 0,
-    "ENFERMEDAD TERMINAL": 1,
-    "NO ENFERMO": 0
-  },
-  "total_predicciones": 2,
-  "ultimas_predicciones": [
-    {
-      "estado": "ENFERMEDAD TERMINAL",
-      "fecha": "2026-11-19T20:14:38-05:00",
-      "parametros": {"biomarcador_anormal": 1, "duracion_dias": 120, "severidad_dolor": 9, "temperatura": 37.0}
-    },
-    {
-      "estado": "ENFERMEDAD AGUDA",
-      "fecha": "2026-11-19T20:14:38-05:00",
-      "parametros": {"biomarcador_anormal": 1, "duracion_dias": 4, "severidad_dolor": 8, "temperatura": 39.1}
-    }
-  ]
-}
-```
+Cada predicción realizada (desde la interfaz web o desde `/predecir`) se exporta como una línea JSON en el archivo `/app/data/predicciones.jsonl` del contenedor (configurable con la variable de entorno `RUTA_ESTADISTICAS`). Las peticiones con datos inválidos no se registran. El reporte se consulta en `http://localhost:5000/estadisticas` (también hay un enlace en la interfaz web):
 
 | Campo | Descripción |
 | :--- | :--- |
+| `total_predicciones` | Número total de predicciones registradas. |
 | `predicciones_por_categoria` | Número total de predicciones por cada una de las 5 categorías. |
 | `ultimas_predicciones` | Últimas 5 predicciones realizadas, de la más reciente a la más antigua. |
 | `fecha_ultima_prediccion` | Fecha y hora de la última predicción (`null` si aún no hay predicciones). |
 
----
-
-## 6. Detener y Eliminar el Contenedor
-
-Cuando se desee finalizar el servicio:
-
-```bash
-docker stop contenedor-medico
-docker rm contenedor-medico
-```
+Un ejemplo de respuesta está en [`ejemplos-api.md`](ejemplos-api.md#get-estadisticas).
 
 ---
 
-## 7. Pruebas Unitarias
+## 6. Pruebas Unitarias
 
 Las pruebas unitarias (`tests/test_modelo.py`) usan **pytest** y verifican que:
 
@@ -238,35 +84,17 @@ Las pruebas unitarias (`tests/test_modelo.py`) usan **pytest** y verifican que:
 2. Antes de cualquier predicción, `GET /estadisticas` retorna los **valores por defecto** (conteos en 0, sin predicciones y sin fecha).
 3. Después de una predicción, la **última predicción** de las estadísticas es la esperada.
 
-Cada prueba usa su propio archivo de estadísticas temporal, por lo que no modifican los datos reales.
-
-Para correrlas localmente:
-
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements-dev.txt
-pytest -v
-```
+Cada prueba usa su propio archivo de estadísticas temporal, por lo que no modifican los datos reales. Cómo correrlas localmente: [`instrucciones-docker.md`](instrucciones-docker.md#correr-las-pruebas-unitarias-sin-docker).
 
 ---
 
-## 8. Pipeline de CI/CD con GitHub Actions
+## 7. Pipeline de CI/CD con GitHub Actions
 
 El pipeline está definido en `.github/workflows/workflow.yaml`. La rama `main` está protegida, por lo que los cambios solo ingresan mediante pull requests.
 
 | Evento | Tareas |
 | :--- | :--- |
 | **Pull request contra `main`** | 1. Comenta en el PR: *"CI/CD en acción. Ejecutando tareas …"*.<br>2. Corre las pruebas unitarias.<br>3. Si pasan, comenta en el PR: *"CI/CD terminado con éxito."*. |
-| **Commit en `main`** (merge de un PR) | 1. Vuelve a correr las pruebas unitarias.<br>2. Si pasan, construye la imagen de Docker y la publica en GitHub Packages (`ghcr.io`). |
+| **Commit en `main`** (merge de un PR) | 1. Vuelve a correr las pruebas unitarias.<br>2. Si pasan, construye la imagen de Docker y la publica en GitHub Packages (`ghcr.io/rockcor0/team-a-mlops-u2`). |
 
-### Usar la imagen publicada
-
-La imagen publicada en GitHub Packages se puede descargar y ejecutar sin construirla localmente:
-
-```bash
-docker pull ghcr.io/rockcor0/team-a-mlops-u2:latest
-docker run -d -p 5000:5000 --name contenedor-medico ghcr.io/rockcor0/team-a-mlops-u2:latest
-```
-
-Además de `latest`, cada imagen se etiqueta con el SHA corto del commit de `main` que la generó (por ejemplo, `sha-1a2b3c4`).
+Cómo descargar y correr la imagen publicada: [`instrucciones-docker.md`](instrucciones-docker.md#alternativa-usar-la-imagen-publicada).
