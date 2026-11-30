@@ -43,7 +43,7 @@ La versión 1 respondía a un enunciado que pedía un panorama general con tecno
 | Feature Store. | Se reemplaza por un paquete de características compartido entre entrenamiento y servicio (E4); no hay varios equipos ni consultas en línea de características históricas. |
 | SMOTE. | Genera pacientes sintéticos con combinaciones de síntomas que pueden ser clínicamente imposibles; se usan pesos por clase (E5). |
 | LIME. | Sus explicaciones son aproximadas e inestables entre ejecuciones; SHAP basta (E6). |
-| NLP sobre las notas clínicas. | Pasa a evolución futura: esta versión trabaja con datos estructurados (S2, 1.4). |
+| NLP sobre las notas clínicas. | Pasa a evolución futura: esta versión trabaja con datos estructurados (S2, 1.3). |
 | PyTorch. | Ya no hay componentes de *deep learning*. |
 | PostgreSQL. | S3 con archivos Parquet cubre el almacenamiento de datos (E1). |
 | Sección "Insights paso a paso". | Repetía las etapas; su contenido quedó en la justificación de cada una. |
