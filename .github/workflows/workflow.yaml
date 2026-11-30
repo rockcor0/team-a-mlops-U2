@@ -45,6 +45,9 @@ jobs:
     needs: comentar-inicio
     if: ${{ !failure() && !cancelled() }}
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: servicio
     steps:
       - name: Descargar el código del repositorio
         uses: actions/checkout@v4
@@ -54,7 +57,7 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
-          cache-dependency-path: requirements-dev.txt
+          cache-dependency-path: servicio/requirements-dev.txt
 
       - name: Instalar dependencias
         run: pip install -r requirements-dev.txt
@@ -116,7 +119,7 @@ jobs:
       - name: Construir y publicar la imagen
         uses: docker/build-push-action@v6
         with:
-          context: .
+          context: servicio
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

@@ -9,7 +9,7 @@
 
 ---
 
-Reestructuración de la propuesta de la semana 1, escrita para que un equipo de tecnología decida si la implementa. Cambios frente a la original: [`CHANGELOG.md`](CHANGELOG.md). Original: [`propuesta-v1/`](propuesta-v1/). Prototipo: [`docs/servicio-docker.md`](docs/servicio-docker.md).
+Reestructuración de la propuesta de la semana 1, escrita para que un equipo de tecnología decida si la implementa. Cambios frente a la original: [`CHANGELOG.md`](CHANGELOG.md). Original: [`propuesta-v1/`](propuesta-v1/). Prototipo: código en [`servicio/`](servicio/) y documentación en [`docs/servicio-docker.md`](docs/servicio-docker.md).
 
 ---
 
@@ -83,6 +83,7 @@ flowchart LR
     FEAT --> TRAIN[E5 Entrenamiento<br/>LightGBM · similitud HPO · Isolation Forest]
     TRAIN --> GATE{E6 Quality gate<br/>Fairlearn · SHAP}
     GATE -->|aprobado por médico| REG[E7 Registro<br/>MLflow champion]
+    GATE -->|rechazado| TRAIN
   end
 
   subgraph P[Despliegue]
