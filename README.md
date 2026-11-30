@@ -83,7 +83,47 @@ Estas suposiciones aplican a todo el pipeline; cada etapa agrega las suyas. Se i
 
 ## 3. Diagrama General del Pipeline
 
-> Pendiente.
+Cada nodo indica la etapa (sección 4) y su tecnología principal. Las líneas punteadas son la sincronización del modo local, que ocurre cuando hay conexión.
+
+```mermaid
+flowchart LR
+  subgraph H[Hospitales]
+    HC[Historias clínicas] --> SEU[E2 Seudonimización HMAC<br/>k-anonimato]
+  end
+  EXT[SIVIGILA / Orphanet] --> LAND
+  SEU --> LAND
+
+  subgraph D[Datos · S3]
+    LAND[E1 landing] --> VAL{E3 Validación<br/>Pandera}
+    VAL -->|ok| CUR[curated]
+    VAL -->|falla| QUA[quarantine]
+    CUR --> FEAT[E4 Características<br/>DVC]
+  end
+
+  subgraph M[Desarrollo · SageMaker]
+    FEAT --> TRAIN[E5 Entrenamiento<br/>LightGBM · similitud HPO · Isolation Forest]
+    TRAIN --> GATE{E6 Quality gate<br/>Fairlearn · SHAP}
+    GATE -->|aprobado por médico| REG[E7 Registro<br/>MLflow champion]
+  end
+
+  subgraph P[Despliegue]
+    GIT[E8 GitHub Actions] --> ECR[ECR]
+    ECR --> NUBE[E9 Nube<br/>ECS Fargate + ALB]
+    ECR --> LOCAL[E9 Local<br/>Docker]
+    REG --> NUBE
+    REG -.-> LOCAL
+  end
+
+  MED((Médico)) <--> NUBE
+  MED <--> LOCAL
+  NUBE --> MON[E10 Monitoreo<br/>Evidently · CloudWatch]
+  LOCAL -.sincroniza.-> MON
+  MON -->|alerta| RE[E11 Reentrenamiento]
+  CUR -->|diagnósticos confirmados| RE
+  RE --> TRAIN
+```
+
+La orquestación (T1: EventBridge y Step Functions) coordina los flujos batch F1–F4. La inferencia durante la consulta es en línea y no pasa por el orquestador.
 
 ---
 
