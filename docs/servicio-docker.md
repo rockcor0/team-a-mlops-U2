@@ -1,6 +1,6 @@
 # Servicio Clínico en Docker (Prototipo Implementado)
 
-Este documento describe el servicio contenerizado que implementa el modo de uso **local** del pipeline propuesto en el [README](../README.md). El modelo es simulado con reglas clínicas: no se entrena ningún modelo de ML.
+Este documento describe el servicio contenerizado que implementa el modo de uso **local** del pipeline propuesto en el [README](../README.md). El modelo es simulado con reglas clínicas: no se entrena ningún modelo de ML. El código, el `Dockerfile` y las pruebas están en la carpeta [`servicio/`](../servicio/).
 
 | Anexo | Contenido |
 | :--- | :--- |
@@ -41,6 +41,7 @@ La función `predecir_estado_paciente` recibe **mínimo 3 parámetros clínicos*
 ## 3. Construir y Correr la Imagen de Docker
 
 ```bash
+cd servicio
 docker build -t servicio-medico-ml:1.0 .
 docker run -d -p 5000:5000 --name contenedor-medico servicio-medico-ml:1.0
 ```
@@ -78,7 +79,7 @@ Un ejemplo de respuesta está en [`ejemplos-api.md`](ejemplos-api.md#get-estadis
 
 ## 6. Pruebas Unitarias
 
-Las pruebas unitarias (`tests/test_modelo.py`) usan **pytest** y verifican que:
+Las pruebas unitarias (`servicio/tests/test_modelo.py`) usan **pytest** y verifican que:
 
 1. Distintos grupos de parámetros de entrada producen las **5 categorías** del modelo.
 2. Antes de cualquier predicción, `GET /estadisticas` retorna los **valores por defecto** (conteos en 0, sin predicciones y sin fecha).

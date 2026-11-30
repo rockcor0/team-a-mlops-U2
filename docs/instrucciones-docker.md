@@ -5,11 +5,11 @@ Paso a paso para construir, ejecutar y detener el servicio descrito en [`servici
 ## Prerrequisitos
 Tener **Docker** instalado y en ejecución en el sistema (Docker Desktop en Windows/Mac o Docker Engine en Linux).
 
-## Paso 1: Ubicarse en el directorio del proyecto
-Abrir una terminal y navegar a la carpeta donde se encuentra el `Dockerfile`:
+## Paso 1: Ubicarse en la carpeta del servicio
+Abrir una terminal y navegar a la carpeta `servicio/`, donde se encuentra el `Dockerfile`:
 
 ```bash
-cd team-a-mlops-U2
+cd team-a-mlops-U2/servicio
 ```
 
 ## Paso 2: Construir la imagen de Docker (`docker build`)
@@ -67,6 +67,7 @@ docker rm contenedor-medico
 ## Correr las pruebas unitarias sin Docker
 
 ```bash
+cd team-a-mlops-U2/servicio
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements-dev.txt
