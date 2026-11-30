@@ -365,7 +365,7 @@ El prototipo ya implementa una versión reducida de ambos flujos (ver [`docs/ser
 **Respuesta de la API (`POST /predecir`).** Estado clínico con la probabilidad de cada estado, nivel de confianza, alerta de enfermedad huérfana con las 3 enfermedades más parecidas, los 3 factores que más pesaron (SHAP) y la versión del modelo. Si la petición no cumple el esquema, se responde con error y no se predice. El contrato de la API se documenta en un archivo OpenAPI versionado con el código, para que los hospitales integren sus sistemas.
 
 **Suposiciones.**
-- **E9-a.** El formulario y la API no reciben nombre ni documento del paciente; el hospital asocia la predicción a su historia clínica con su propio identificador. *Implicación:* el servicio nunca maneja datos que identifiquen directamente al paciente (S4).
+- **E9-a.** El formulario y la API no reciben nombre ni documento del paciente; la petición solo trae el seudónimo del paciente (E2), calculado en el hospital, que permite unir la predicción con su diagnóstico confirmado (E11). *Implicación:* el servicio nunca maneja datos que identifiquen directamente al paciente (S4).
 - **E9-b.** Un consultorio puede pasar días sin conexión. *Implicación:* el modelo local puede quedar desactualizado; la interfaz muestra la fecha del modelo en uso y avisa si tiene más de 30 días.
 
 **Decisiones tecnológicas.**
@@ -428,7 +428,34 @@ Las capas 1 y 2 se miden en tiempo real; la 3, cada día en el flujo F2 (T1); la
 
 #### E11. Retroalimentación y reentrenamiento
 
-> Pendiente.
+**Objetivo.** Convertir lo que pasa después de cada predicción en datos útiles, y reentrenar solo cuando haga falta, con los mismos controles de un modelo nuevo.
+
+**Proceso.**
+1. **Respuesta del médico:** al ver la predicción, el médico puede marcarla como "de acuerdo", "en desacuerdo" o "pendiente", en el formulario o por la API. Es opcional y toma un clic.
+2. **Diagnóstico confirmado:** el código CIE-10 y el estado final llegan después en los lotes del hospital (E1). En la zona `curated` se unen con la predicción mediante el identificador seudonimizado del paciente (E2).
+3. **Alertas de enfermedad huérfana:** cada alerta confirmada o descartada se revisa aparte, porque con decenas de casos por enfermedad cada confirmación cuenta. Sirve para ajustar los umbrales de la alerta (E5).
+4. **Reentrenamiento:** cuando se cumple un disparador, el flujo F3 (T1) entrena con **todos** los datos acumulados, no solo con los nuevos. El candidato pasa por el mismo *quality gate* (E6) y la misma aprobación médica, y reemplaza al `champion` solo si lo supera (E7).
+
+**Disparadores del reentrenamiento (*continuous training*).** Basta con que se cumpla uno:
+
+| Disparador | Condición |
+| :--- | :--- |
+| **Horario** | Una vez al mes. |
+| ***Drift*** | Alerta de la capa 3 (E10) que el análisis de causa raíz atribuye al modelo, no a un hospital. |
+| **Etiquetas nuevas** | ≥ 5.000 diagnósticos confirmados nuevos, o ≥ 10 casos de enfermedad huérfana confirmados. |
+| **Desempeño** | Capa 4 por debajo de los umbrales de E0. Antes de reentrenar se revierte a la versión `anterior`. |
+
+**Suposiciones.**
+- **E11-a.** Las respuestas del médico están sesgadas: no siempre responde, y tiende a hacerlo cuando no está de acuerdo. *Implicación:* se usan para el monitoreo y para priorizar revisiones, **no como etiquetas de entrenamiento**; solo entrenan los diagnósticos confirmados.
+- **E11-b.** Si los médicos confían en el modelo, sus diagnósticos pueden parecerse a lo que predijo (ciclo de retroalimentación). *Implicación:* cada mes los médicos validadores auditan una muestra aleatoria de casos confirmados, y se vigila si la tasa de acuerdo con el modelo sube sin que mejore el desempeño real.
+
+**Decisiones tecnológicas.**
+
+| Decisión | Justificación | Descartado |
+| :--- | :--- | :--- |
+| Guardar las confirmaciones en S3 y versionarlas con DVC | Mismo almacenamiento y versionamiento del resto de los datos (E1, E4), sin componentes nuevos. | Una base de datos aparte para la retroalimentación: otro componente que mantener y asegurar. |
+| Reentrenar por disparadores | El reentrenamiento ocurre solo cuando hay razones, y cada modelo nuevo se evalúa y aprueba antes de llegar al médico. | Aprendizaje en línea: actualizaría el modelo sin evaluación ni aprobación, inaceptable en salud (S1, S4). |
+| Tomar las etiquetas del diagnóstico confirmado en la historia clínica | La etiqueta ya existe y la registra el médico tratante. | Herramientas de etiquetado como Label Studio: duplicarían un trabajo que la historia clínica ya resuelve. |
 
 ### Proceso Transversal
 
