@@ -346,8 +346,8 @@ La **alerta de enfermedad huérfana** se activa si la similitud con alguna enfer
 
 **Proceso.**
 1. Cada candidato se registra como una nueva versión con el alias `challenger`. La versión guarda el artefacto del modelo (los tres componentes y el paquete de características), el *hash* de los datos, el commit del código, la imagen de entrenamiento, el reporte de evaluación y la aprobación del médico.
-2. Al aprobarse, el alias `champion` pasa a la nueva versión y la anterior conserva el alias `anterior`.
-3. **Reversión (*rollback*):** si el nuevo modelo falla en producción, basta con devolver `champion` a la versión `anterior`; el servicio toma el cambio sin reconstruir nada (E9).
+2. Al aprobarse, el alias `champion` pasa a la nueva versión y la anterior conserva el alias `anterior`. F3 (T1) escribe en S3 un archivo `champion.json` con la versión y la ruta del artefacto; el servicio lee ese archivo, no MLflow, así que servir el modelo no depende de que MLflow esté encendido.
+3. **Reversión (*rollback*):** si el nuevo modelo falla en producción, basta con devolver `champion` a la versión `anterior` y actualizar `champion.json`; el servicio toma el cambio sin reconstruir nada (E9).
 
 **Suposiciones.**
 - **E7-a.** Se conservan todas las versiones que estuvieron en producción. *Implicación:* el almacenamiento crece, pero es mínimo (pocos megabytes por versión) y permite auditar cualquier predicción pasada (S4).
@@ -357,7 +357,7 @@ La **alerta de enfermedad huérfana** se activa si la similitud con alguna enfer
 | Decisión | Justificación | Descartado |
 | :--- | :--- | :--- |
 | Promover y revertir modelos con alias | El servicio siempre pide "el `champion`": promover o revertir es un cambio de metadatos, sin riesgo de copiar el archivo equivocado. | Copiar archivos de modelo entre entornos. |
-| MLflow gestionado en Amazon SageMaker (experimentos y registro de modelos) | Estándar abierto, integrado con IAM y S3, sin servidor que mantener. Si se cambia de proveedor, los modelos siguen en un formato abierto. | MLflow en una instancia EC2 propia: carga de mantenimiento. SageMaker Model Registry: separado de los experimentos de MLflow, obligaría a usar dos herramientas. Weights & Biases: servicio externo de pago, con metadatos de salud fuera de AWS. |
+| MLflow gestionado en Amazon SageMaker (experimentos y registro de modelos), encendido solo en horario laboral y durante F3 | Estándar abierto, integrado con IAM y S3, sin servidor que mantener. Si se cambia de proveedor, los modelos siguen en un formato abierto. Se cobra por hora encendido; apagarlo fuera de uso reduce su costo a un tercio (sección 5). | MLflow en una instancia EC2 propia: carga de mantenimiento. SageMaker Model Registry: separado de los experimentos de MLflow, obligaría a usar dos herramientas. Weights & Biases: servicio externo de pago, con metadatos de salud fuera de AWS. |
 
 ### Fase de Despliegue
 
@@ -367,7 +367,7 @@ La **alerta de enfermedad huérfana** se activa si la similitud con alguna enfer
 
 Un único repositorio contiene el paquete de características, el entrenamiento, el servicio, los procesos batch, la definición de los flujos (T1), la infraestructura (Terraform) y los criterios (E0).
 
-**CI, CD y CT son tres ciclos distintos.** CI prueba cada cambio de código; CD lo lleva a producción; CT produce y promueve **modelos** (E11). El modelo **no** viaja dentro de la imagen Docker: el servicio carga el `champion` desde el registro (E7). Así, un modelo nuevo se despliega sin reconstruir la imagen, y un cambio de código no obliga a reentrenar.
+**CI, CD y CT son tres ciclos distintos.** CI prueba cada cambio de código; CD lo lleva a producción; CT produce y promueve **modelos** (E11). El modelo **no** viaja dentro de la imagen Docker: el servicio carga el `champion` que indica `champion.json` (E7). Así, un modelo nuevo se despliega sin reconstruir la imagen, y un cambio de código no obliga a reentrenar.
 
 **Proceso.**
 - **En cada *pull request* (CI):** análisis estático con *ruff*; pruebas unitarias con pytest (características, esquemas, componentes del modelo y API); prueba de integración que entrena un modelo pequeño con datos sintéticos y lo consulta a través del contenedor del servicio; construcción de imágenes y `terraform plan`, publicado como comentario. Para integrar se requiere que todo pase y la aprobación de otro integrante; los cambios en los criterios requieren además un médico validador.
@@ -392,14 +392,14 @@ El prototipo ya implementa una versión reducida de ambos flujos (ver [`docs/ser
 
 **Objetivo.** Entregar la predicción al médico en menos de 1 segundo durante la consulta, tanto desde la nube como desde un computador sin conexión estable.
 
-**Una sola imagen, dos modos.** El servicio es una API REST en Flask, evolución directa del prototipo, empaquetada en **una única imagen Docker**. La imagen no contiene el modelo: al arrancar descarga el `champion` del registro (E7). Ambos modos usan el mismo paquete de características (E4) y el mismo esquema de validación de las peticiones (E3).
+**Una sola imagen, dos modos.** El servicio es una API REST en Flask, evolución directa del prototipo, empaquetada en **una única imagen Docker**. La imagen no contiene el modelo: al arrancar descarga de S3 el `champion` que indica `champion.json` (E7). Ambos modos usan el mismo paquete de características (E4) y el mismo esquema de validación de las peticiones (E3).
 
 | | **Modo nube (por defecto)** | **Modo local** |
 | :--- | :--- | :--- |
 | **Para quién** | Hospitales y consultorios con conexión estable; sistemas de historia clínica que se integren por API. | Consultorios rurales con conectividad intermitente (S7). |
 | **Dónde corre** | AWS `sa-east-1` (São Paulo, la región más cercana a Colombia): ECS Fargate, 2 tareas (1 vCPU y 2 GB cada una) en 2 zonas de disponibilidad, detrás de un Application Load Balancer con HTTPS. Escala hasta 4 tareas por uso de CPU. | El computador del consultorio (~4 GB de RAM, sin GPU) con Docker; el área de TI del hospital la instala una vez. |
 | **Acceso** | Médicos con usuario y contraseña (Amazon Cognito); sistemas externos con credenciales de cliente OAuth. AWS WAF filtra el tráfico malicioso. | Solo desde el mismo computador (`localhost`). |
-| **Actualización del modelo** | Al promover un nuevo `champion`, F3 (T1) fuerza un nuevo despliegue de ECS: arrancan tareas con el nuevo modelo y se retiran las anteriores sin cortar el servicio. | Al haber conexión, revisa una vez al día si hay un nuevo `champion` y lo descarga; sin conexión sigue con el último modelo descargado. |
+| **Actualización del modelo** | Al promover un nuevo `champion`, F3 (T1) fuerza un nuevo despliegue de ECS: arrancan tareas con el nuevo modelo y se retiran las anteriores sin cortar el servicio. | Al haber conexión, revisa una vez al día `champion.json` y descarga el modelo si cambió; sin conexión sigue con el último modelo descargado. |
 | **Registro de predicciones** | Cada predicción (sin identificadores del paciente) se escribe en CloudWatch Logs con la versión del modelo; F2 la lleva a S3 para el monitoreo (E10). | Se guarda en un archivo local, como el prototipo, y se sincroniza a S3 cuando vuelve la conexión. |
 
 **Respuesta de la API (`POST /predecir`).** Estado clínico con la probabilidad de cada estado, nivel de confianza, alerta de enfermedad huérfana con las 3 enfermedades más parecidas, los 3 factores que más pesaron (SHAP) y la versión del modelo. Si la petición no cumple el esquema, se responde con error y no se predice. El contrato de la API se documenta en un archivo OpenAPI versionado con el código, para que los hospitales integren sus sistemas.
@@ -530,7 +530,32 @@ El pipeline usa dos modos de procesamiento, ninguno de *streaming*: **batch** pa
 
 ## 5. Infraestructura Cloud y Costos
 
-> Pendiente.
+Toda la infraestructura corre en **AWS, región `sa-east-1` (São Paulo)**, la más cercana a Colombia, se define con Terraform (E8) y se duplica a menor escala para *staging*. El modo local solo requiere Docker en el computador del consultorio.
+
+**Contenedores.** Tres imágenes Docker, construidas por CI/CD y guardadas en Amazon ECR:
+
+| Imagen | Contenido | Dónde corre |
+| :--- | :--- | :--- |
+| `servicio` | API Flask, paquete de características y esquema de validación. | ECS Fargate (nube) y Docker en el consultorio (local). |
+| `batch` | Validación, monitoreo con Evidently y descarga de fuentes externas. | Tareas de ECS Fargate de los flujos F1, F2 y F4. |
+| `entrenamiento` | Entrenamiento, evaluación y registro del modelo. | SageMaker Training Jobs (F3). |
+
+**Costo mensual estimado.** Son órdenes de magnitud en USD para la carga de la [sección 1.2](#12-problema-cuantificado); antes de implementar se confirman con la AWS Pricing Calculator. Los precios en São Paulo son entre 30 % y 50 % más altos que en las regiones de Estados Unidos.
+
+| Componente | Tamaño | ~USD / mes |
+| :--- | :--- | ---: |
+| Servicio en producción (ECS Fargate) | 2 tareas de 1 vCPU y 2 GB, 24/7; hasta 4 en picos | 100 |
+| *Staging* (ECS Fargate) | 1 tarea, solo en horario laboral | 20 |
+| Application Load Balancer | Producción y *staging* | 50 |
+| NAT Gateway | 1, para que las tareas en subredes privadas salgan a internet | 50 |
+| AWS WAF y Amazon Cognito | ~300 médicos; Cognito no cobra a esta escala | 15 |
+| SageMaker Training Jobs (*spot*) | 1 a 3 ejecuciones de 2–4 h en `ml.m5.4xlarge` | 20 |
+| SageMaker Studio | 3 personas; las instancias se apagan por inactividad | 40 |
+| MLflow gestionado | Servidor más pequeño, encendido solo en horario laboral y durante F3 | 150 |
+| S3, KMS, ECR, CloudWatch, Step Functions, EventBridge, SNS y tareas batch | Pocos cientos de GB; flujos cortos y diarios | 50 |
+| **Total** | | **~500** |
+
+**Cómo se controla el costo.** El entrenamiento usa capacidad *spot* y solo corre cuando hay un disparador (E11); *staging*, MLflow y Studio se apagan fuera de uso; no hay componentes con costo fijo alto, como un clúster de Kubernetes, Spark o Airflow gestionado. Si MLflow quedara encendido 24/7, el total subiría a ~USD 800. El modo local no tiene costo de nube.
 
 ---
 
