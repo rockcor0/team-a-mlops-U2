@@ -8,7 +8,7 @@ La versión 1 respondía a un enunciado que pedía un panorama general con tecno
 
 | Elemento | Por qué |
 | :--- | :--- |
-| Problema cuantificado (1.2) y suposiciones explícitas: globales (S1–S7) y por etapa. | La versión 1 no dimensionaba usuarios, datos ni carga; sin eso no se puede justificar qué tecnología sobra y cuál falta. |
+| Problema cuantificado (sección 1) y suposiciones explícitas: globales (S1–S7) y por etapa. | La versión 1 no dimensionaba usuarios, datos ni carga; sin eso no se puede justificar qué tecnología sobra y cuál falta. |
 | Criterios de éxito con umbrales concretos (E0). | La versión 1 hablaba de "umbrales mínimos de seguridad clínica" sin cifras. |
 | Validación de datos con zona de cuarentena (E3). | Detiene los lotes corruptos antes de que lleguen al modelo; el mismo esquema valida las peticiones al servicio. |
 | CI/CD descrito en detalle: pruebas, *staging*, aprobación manual e infraestructura como código (E8). | La versión 1 solo nombraba GitHub Actions. |
@@ -43,7 +43,7 @@ La versión 1 respondía a un enunciado que pedía un panorama general con tecno
 | Feature Store. | Se reemplaza por un paquete de características compartido entre entrenamiento y servicio (E4); no hay varios equipos ni consultas en línea de características históricas. |
 | SMOTE. | Genera pacientes sintéticos con combinaciones de síntomas que pueden ser clínicamente imposibles; se usan pesos por clase (E5). |
 | LIME. | Sus explicaciones son aproximadas e inestables entre ejecuciones; SHAP basta (E6). |
-| NLP sobre las notas clínicas. | Pasa a evolución futura: esta versión trabaja con datos estructurados (S2, 1.3). |
+| NLP sobre las notas clínicas. | Pasa a evolución futura: esta versión trabaja con datos estructurados (S2, sección 1). |
 | PyTorch. | Ya no hay componentes de *deep learning*. |
 | PostgreSQL. | S3 con archivos Parquet cubre el almacenamiento de datos (E1). |
 | Sección "Insights paso a paso". | Repetía las etapas; su contenido quedó en la justificación de cada una. |
