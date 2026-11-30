@@ -10,36 +10,7 @@ Empaqueta un servicio web y API REST en **Python + Flask** dentro de una imagen 
 
 ---
 
-## 2. Estructura del Directorio
-
-```text
-team-a-mlops-U2/
-├── README.md                # Propuesta del pipeline de MLOps (versión 2)
-├── CHANGELOG.md             # Cambios entre la propuesta original y la versión 2
-├── propuesta-v1/            # Propuesta original del pipeline (semana 1)
-├── docs/
-│   └── servicio-docker.md   # Este documento: construcción, uso y pruebas del servicio
-├── Dockerfile               # Definición de la imagen personalizada de Docker
-├── .dockerignore            # Archivos excluidos del contexto de build de Docker
-├── requirements.txt         # Dependencias de Python (Flask)
-├── requirements-dev.txt     # Dependencias de desarrollo (pytest)
-├── pytest.ini               # Configuración de pytest
-├── model.py                 # Función del modelo simulado (retorna los 5 estados clínicos)
-├── estadisticas.py          # Registro de cada predicción y reporte de estadísticas
-├── app.py                   # Servicio Flask con interfaz web (/) y endpoints API (/predecir, /estadisticas)
-├── test_servicio.py         # Suite de validación automatizada de los 5 estados y endpoints
-├── tests/
-│   └── test_modelo.py       # Pruebas unitarias con pytest
-├── templates/
-│   └── index.html           # Página web interactiva para el médico
-└── .github/
-    └── workflows/
-        └── workflow.yaml    # Pipeline de CI/CD con GitHub Actions
-```
-
----
-
-## 3. Descripción de la Función del Modelo (`model.py`)
+## 2. Descripción de la Función del Modelo (`model.py`)
 
 La función `predecir_estado_paciente` recibe **mínimo 3 parámetros clínicos** (y un 4.º parámetro opcional de apoyo) y evalúa el cuadro del paciente para retornar exactamente alguno de los **5 estados exigidos**:
 
@@ -62,7 +33,7 @@ La función `predecir_estado_paciente` recibe **mínimo 3 parámetros clínicos*
 
 ---
 
-## 4. Instrucciones Paso a Paso: Construir y Correr la Imagen de Docker
+## 3. Instrucciones Paso a Paso: Construir y Correr la Imagen de Docker
 
 ### Prerrequisitos
 Tener **Docker** instalado y en ejecución en el sistema (Docker Desktop en Windows/Mac o Docker Engine en Linux).
@@ -110,7 +81,7 @@ docker ps
 
 ---
 
-## 5. Cómo Obtener Respuestas del Modelo (Los 5 Estados Clínicos)
+## 4. Cómo Obtener Respuestas del Modelo (Los 5 Estados Clínicos)
 
 El servicio ofrece **3 formas** de uso para comodidad del médico o evaluador:
 
@@ -203,7 +174,7 @@ También se puede consultar directamente desde la barra de direcciones del naveg
 
 ---
 
-## 6. Reporte de Estadísticas de las Predicciones (`GET /estadisticas`)
+## 5. Reporte de Estadísticas de las Predicciones (`GET /estadisticas`)
 
 Cada predicción realizada (desde la interfaz web o desde `/predecir`) se exporta como una línea JSON en el archivo `/app/data/predicciones.jsonl` del contenedor (configurable con la variable de entorno `RUTA_ESTADISTICAS`). Las peticiones con datos inválidos no se registran.
 
@@ -248,7 +219,7 @@ curl http://localhost:5000/estadisticas
 
 ---
 
-## 7. Detener y Eliminar el Contenedor
+## 6. Detener y Eliminar el Contenedor
 
 Cuando se desee finalizar el servicio:
 
@@ -259,7 +230,7 @@ docker rm contenedor-medico
 
 ---
 
-## 8. Pruebas Unitarias
+## 7. Pruebas Unitarias
 
 Las pruebas unitarias (`tests/test_modelo.py`) usan **pytest** y verifican que:
 
@@ -280,7 +251,7 @@ pytest -v
 
 ---
 
-## 9. Pipeline de CI/CD con GitHub Actions
+## 8. Pipeline de CI/CD con GitHub Actions
 
 El pipeline está definido en `.github/workflows/workflow.yaml`. La rama `main` está protegida, por lo que los cambios solo ingresan mediante pull requests.
 
