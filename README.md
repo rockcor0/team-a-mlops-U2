@@ -40,10 +40,10 @@ Estas cifras son estimaciones de diseño (ver [Suposiciones Globales](#2-suposic
 
 | Dimensión | Valor estimado | Consecuencia para el diseño |
 | :--- | :--- | :--- |
-| **Usuarios** | Red de ~10 hospitales / IPS en Colombia y ~300 médicos, incluidos consultorios rurales con conectividad intermitente. | Dos modos de uso: servicio en la nube y ejecución local en el consultorio. |
-| **Datos de enfermedades comunes** | ~1 a 2 millones de consultas anonimizadas. | Caben en una sola máquina; no se requiere procesamiento distribuido. |
+| **Usuarios** | Red de unos 10 hospitales / IPS en Colombia y alrededor de 300 médicos, incluidos consultorios rurales con conectividad intermitente. | Dos modos de uso: servicio en la nube y ejecución local en el consultorio. |
+| **Datos de enfermedades comunes** | Entre 1 y 2 millones de consultas anonimizadas. | Caben en una sola máquina; no se requiere procesamiento distribuido. |
 | **Datos de enfermedades huérfanas** | Decenas a cientos de casos confirmados por enfermedad (red y registro nacional SIVIGILA). Orphanet aporta perfiles de síntomas por enfermedad, no pacientes. | Un clasificador supervisado convencional no basta; se requieren técnicas para pocos datos. |
-| **Carga en producción** | Hasta ~5.000 predicciones diarias. | Un servicio con pocas réplicas es suficiente. |
+| **Carga en producción** | Hasta unas 5.000 predicciones diarias. | Un servicio con pocas réplicas es suficiente. |
 | **Latencia** | Menos de 1 segundo por paciente, durante la consulta. | Inferencia en línea petición-respuesta (API REST); no se requiere *streaming*. |
 
 ### 1.3 Salida del modelo
@@ -77,7 +77,7 @@ Estas suposiciones aplican a todo el pipeline; cada etapa agrega las suyas. Se i
 | **S4** | Aplica la regulación colombiana: los datos de salud son **datos sensibles** según la Ley 1581 de 2012 (Habeas Data), y el sistema podría clasificarse como **software dispositivo médico** ante el INVIMA. | La anonimización es obligatoria antes del entrenamiento. Debe existir trazabilidad entre cada versión del modelo, sus datos de entrenamiento y sus predicciones. |
 | **S5** | Las **etiquetas reales llegan tarde**: el diagnóstico confirmado puede tardar semanas o meses. | El desempeño real (*concept drift*) no se mide en tiempo real; el monitoreo se apoya en señales indirectas: drift de las entradas, distribución de las predicciones y confianza. |
 | **S6** | La organización **puede usar un proveedor de nube** y alojar datos seudonimizados en una región que cumpla la regulación. | El entrenamiento, el registro de modelos y el servicio centralizado corren en la nube. El proveedor elegido es AWS (ver [Infraestructura Cloud y Costos](#5-infraestructura-cloud-y-costos)). |
-| **S7** | El **modo local** corre en el computador de un consultorio: ~4 GB de RAM, sin GPU y con conectividad intermitente. | Todos los componentes del modelo deben correr en CPU, con poca memoria y sin conexión; así, el mismo modelo sirve para ambos modos. |
+| **S7** | El **modo local** corre en el computador de un consultorio: alrededor de 4 GB de RAM, sin GPU y con conectividad intermitente. | Todos los componentes del modelo deben correr en CPU, con poca memoria y sin conexión; así, el mismo modelo sirve para ambos modos. |
 
 ---
 
@@ -157,13 +157,13 @@ Cada etapa indica su **objetivo**, su **proceso**, sus **suposiciones** propias 
 
 | Criterio | Umbral inicial | Razón |
 | :--- | :--- | :--- |
-| Recall de `AGUDA`, `CRÓNICA` y `TERMINAL` | ≥ 0,90 por estado | Un falso negativo en estos estados es el error más costoso. |
-| F1 macro de los 5 estados | ≥ 0,75 | Evita sacrificar los estados poco frecuentes. |
-| Recall / precisión de la alerta de enfermedad huérfana | ≥ 0,80 / ≥ 0,20 | Prioriza no omitir una enfermedad rara, con falsas alarmas tolerables (1 de cada 5 alertas es correcta). |
-| Error de calibración esperado (ECE) | ≤ 0,05 | La confianza mostrada al médico debe corresponder a la realidad. |
-| Diferencia de Recall entre subgrupos (sexo, edad, zona urbana / rural) | ≤ 5 puntos porcentuales | El modelo no debe funcionar peor para un grupo de pacientes. |
-| Latencia (percentil 95) | < 1 s en nube, < 2 s en modo local | La predicción se usa durante la consulta. |
-| Disponibilidad del servicio en nube | ≥ 99,5 % mensual | Los consultorios sin modo local dependen de él. |
+| Recall de `AGUDA`, `CRÓNICA` y `TERMINAL` | Al menos 0,90 por estado | Un falso negativo en estos estados es el error más costoso. |
+| F1 macro de los 5 estados | Al menos 0,75 | Evita sacrificar los estados poco frecuentes. |
+| Recall / precisión de la alerta de enfermedad huérfana | Al menos 0,80 / al menos 0,20 | Prioriza no omitir una enfermedad rara, con falsas alarmas tolerables (1 de cada 5 alertas es correcta). |
+| Error de calibración esperado (ECE) | Como máximo 0,05 | La confianza mostrada al médico debe corresponder a la realidad. |
+| Diferencia de Recall entre subgrupos (sexo, edad, zona urbana / rural) | Como máximo 5 puntos porcentuales | El modelo no debe funcionar peor para un grupo de pacientes. |
+| Latencia (percentil 95) | Menos de 1 s en nube y menos de 2 s en modo local | La predicción se usa durante la consulta. |
+| Disponibilidad del servicio en nube | Al menos 99,5 % mensual | Los consultorios sin modo local dependen de él. |
 
 **Proceso.** El equipo de ML y los médicos validadores acuerdan los umbrales, que se guardan en `config/criterios.yaml` dentro del repositorio. Cualquier cambio pasa por un *pull request* aprobado por un médico validador.
 
@@ -204,7 +204,7 @@ Cada etapa indica su **objetivo**, su **proceso**, sus **suposiciones** propias 
 
 | Decisión | Justificación | Descartado |
 | :--- | :--- | :--- |
-| Carga batch diaria, sin *streaming* | ~5.000 consultas diarias y reentrenamientos que no requieren datos al minuto. | Apache Kafka, Amazon Kinesis: infraestructura permanente sin beneficio. |
+| Carga batch diaria, sin *streaming* | Unas 5.000 consultas diarias y reentrenamientos que no requieren datos al minuto. | Apache Kafka, Amazon Kinesis: infraestructura permanente sin beneficio. |
 | Contenedor Docker con Python (pandas) en cada hospital | Se instala igual en cualquier hospital; el equipo ya domina Docker y Python. | Airbyte: requiere operar un servidor adicional. |
 | HL7 FHIR cuando esté disponible | Estándar de interoperabilidad de historias clínicas, en línea con la Ley 2015 de 2020. | Consultas SQL directas a la HCE: se rompen con cada actualización del proveedor. |
 | Amazon S3 con zonas `landing`, `curated` y `quarantine`, en Parquet y cifrado con KMS | Almacenamiento barato y duradero, con cifrado y auditoría; Parquet reduce costo frente a CSV. | Amazon RDS o Redshift: costo fijo y capacidad innecesarios para cargas batch. |
@@ -250,7 +250,7 @@ Cada etapa indica su **objetivo**, su **proceso**, sus **suposiciones** propias 
 
 | Decisión | Justificación | Descartado |
 | :--- | :--- | :--- |
-| Pandera para definir y aplicar el esquema | Esquemas en Python junto al código, probados con pytest, sin servidor. | Great Expectations: su configuración y curva de aprendizaje no se justifican para ~20 variables y 3 personas. |
+| Pandera para definir y aplicar el esquema | Esquemas en Python junto al código, probados con pytest, sin servidor. | Great Expectations: su configuración y curva de aprendizaje no se justifican para unas 20 variables y 3 personas. |
 | El mismo esquema valida los datos de entrenamiento y las peticiones al modelo (E9) | El modelo nunca recibe en producción un dato que habría sido rechazado en entrenamiento. El prototipo ya aplica este principio a menor escala. | Validar solo en entrenamiento. |
 | Cuarentena en lugar de descarte | Permite analizar la causa del error (E10) y reprocesar los registros corregibles. | Descartar los registros inválidos. |
 
@@ -286,7 +286,7 @@ Cada etapa indica su **objetivo**, su **proceso**, sus **suposiciones** propias 
 | Componente | Qué resuelve | Técnica |
 | :--- | :--- | :--- |
 | **1. Clasificador de estado clínico** | Asigna uno de los 5 estados con su probabilidad. | LightGBM con pesos por clase y calibración isotónica de probabilidades. |
-| **2. Buscador de enfermedades huérfanas** | Compara los síntomas HPO del paciente con los perfiles de ~6.000 enfermedades raras de Orphanet. | Similitud del coseno, ponderando cada síntoma por su frecuencia en la enfermedad. No necesita casos de entrenamiento: funciona aunque una enfermedad tenga cero pacientes en la red. |
+| **2. Buscador de enfermedades huérfanas** | Compara los síntomas HPO del paciente con los perfiles de cerca de 6.000 enfermedades raras de Orphanet. | Similitud del coseno, ponderando cada síntoma por su frecuencia en la enfermedad. No necesita casos de entrenamiento: funciona aunque una enfermedad tenga cero pacientes en la red. |
 | **3. Detector de casos atípicos** | Identifica pacientes que no se parecen a los casos conocidos de enfermedades comunes. | Isolation Forest sobre las variables del clasificador. |
 
 La **alerta de enfermedad huérfana** se activa si la similitud con alguna enfermedad rara supera un umbral, o si el paciente es atípico **y** el clasificador tiene baja confianza. La alerta sugiere al médico las 3 enfermedades raras más parecidas. Los umbrales se ajustan en validación para cumplir el Recall y la precisión de E0.
@@ -309,7 +309,7 @@ La **alerta de enfermedad huérfana** se activa si la similitud con alguna enfer
 | Decisión | Justificación | Descartado |
 | :--- | :--- | :--- |
 | LightGBM para el clasificador | Alto desempeño en datos tabulares, maneja nulos, entrena en minutos en CPU, pesa pocos megabytes y es compatible con SHAP. | XGBoost: desempeño similar, más lento en CPU. Redes neuronales: no superan a los árboles en datos tabulares de este tamaño y son menos explicables. |
-| Similitud con perfiles HPO de Orphanet para las enfermedades huérfanas (NumPy / SciPy) | Usa conocimiento médico ya curado, corre en milisegundos en CPU y es fácil de explicar al médico ("estos síntomas coinciden con los de la enfermedad X"). | Redes prototípicas / *few-shot* (propuestas en la versión 1): requieren GPU, más casos y experiencia en *deep learning*. Base de datos vectorial: pensada para millones de vectores, no para ~6.000 perfiles. |
+| Similitud con perfiles HPO de Orphanet para las enfermedades huérfanas (NumPy / SciPy) | Usa conocimiento médico ya curado, corre en milisegundos en CPU y es fácil de explicar al médico ("estos síntomas coinciden con los de la enfermedad X"). | Redes prototípicas / *few-shot* (propuestas en la versión 1): requieren GPU, más casos y experiencia en *deep learning*. Base de datos vectorial: pensada para millones de vectores, no para unos 6.000 perfiles. |
 | Pesos por clase para el desbalance | Simples y sin riesgo de introducir datos falsos. | SMOTE (propuesto en la versión 1): genera pacientes sintéticos con combinaciones de síntomas que pueden ser clínicamente imposibles. |
 | scikit-learn (Isolation Forest, calibración, partición por grupos) y Optuna (hiperparámetros) | Librerías estándar, sin servidor; Optuna registra cada intento en MLflow. | Búsqueda en malla: más entrenamientos para el mismo resultado. SageMaker Automatic Model Tuning: costo y configuración adicionales. |
 | SageMaker Training Jobs en CPU con capacidad *spot* | Se paga solo por la duración del entrenamiento, que ocurre pocas veces al mes; el código corre en una imagen Docker construida por CI/CD (E8). | Instancia EC2 permanente: costo fijo aunque no se entrene. GPU: innecesaria para estos algoritmos. |
@@ -397,7 +397,7 @@ El prototipo ya implementa una versión reducida de ambos flujos (ver [`docs/ser
 | | **Modo nube (por defecto)** | **Modo local** |
 | :--- | :--- | :--- |
 | **Para quién** | Hospitales y consultorios con conexión estable; sistemas de historia clínica que se integren por API. | Consultorios rurales con conectividad intermitente (S7). |
-| **Dónde corre** | AWS `sa-east-1` (São Paulo, la región más cercana a Colombia): ECS Fargate, 2 tareas (1 vCPU y 2 GB cada una) en 2 zonas de disponibilidad, detrás de un Application Load Balancer con HTTPS. Escala hasta 4 tareas por uso de CPU. | El computador del consultorio (~4 GB de RAM, sin GPU) con Docker; el área de TI del hospital la instala una vez. |
+| **Dónde corre** | AWS `sa-east-1` (São Paulo, la región más cercana a Colombia): ECS Fargate, 2 tareas (1 vCPU y 2 GB cada una) en 2 zonas de disponibilidad, detrás de un Application Load Balancer con HTTPS. Escala hasta 4 tareas por uso de CPU. | El computador del consultorio (alrededor de 4 GB de RAM, sin GPU) con Docker; el área de TI del hospital la instala una vez. |
 | **Acceso** | Médicos con usuario y contraseña (Amazon Cognito); sistemas externos con credenciales de cliente OAuth. AWS WAF filtra el tráfico malicioso. | Solo desde el mismo computador (`localhost`). |
 | **Actualización del modelo** | Al promover un nuevo `champion`, F3 (T1) fuerza un nuevo despliegue de ECS: arrancan tareas con el nuevo modelo y se retiran las anteriores sin cortar el servicio. | Al haber conexión, revisa una vez al día `champion.json` y descarga el modelo si cambió; sin conexión sigue con el último modelo descargado. |
 | **Registro de predicciones** | Cada predicción (sin identificadores del paciente) se escribe en CloudWatch Logs con la versión del modelo; F2 la lleva a S3 para el monitoreo (E10). | Se guarda en un archivo local, como el prototipo, y se sincroniza a S3 cuando vuelve la conexión. |
@@ -428,9 +428,9 @@ El prototipo ya implementa una versión reducida de ambos flujos (ver [`docs/ser
 
 | Capa | Señales | Umbral → acción |
 | :--- | :--- | :--- |
-| **1. Servicio** | Latencia p95, errores 5xx, disponibilidad, CPU y memoria. | p95 > 1 s o errores > 1 % → alerta inmediata al equipo. |
-| **2. Calidad de las entradas** | Nulos, valores fuera de rango y peticiones rechazadas por el esquema (E3), por hospital. | Rechazos > 5 % en un hospital → alerta (posible cambio en su sistema de origen). |
-| **3. *Drift* de datos y de predicciones** | Variables numéricas: Kolmogorov-Smirnov y distancia de Wasserstein. Variables categóricas y síntomas HPO: divergencia de Jensen-Shannon. Además, la distribución de los estados predichos, la confianza media y la tasa de alertas de enfermedad huérfana. Todo se compara con los datos de entrenamiento del `champion`. | *Drift* en ≥ 30 % de las variables, o en una variable crítica (temperatura, biomarcadores) → alerta y evaluación de reentrenamiento (E11). |
+| **1. Servicio** | Latencia p95, errores 5xx, disponibilidad, CPU y memoria. | Latencia p95 mayor a 1 s o errores por encima del 1 % → alerta inmediata al equipo. |
+| **2. Calidad de las entradas** | Nulos, valores fuera de rango y peticiones rechazadas por el esquema (E3), por hospital. | Rechazos por encima del 5 % en un hospital → alerta (posible cambio en su sistema de origen). |
+| **3. *Drift* de datos y de predicciones** | Variables numéricas: Kolmogorov-Smirnov y distancia de Wasserstein. Variables categóricas y síntomas HPO: divergencia de Jensen-Shannon. Además, la distribución de los estados predichos, la confianza media y la tasa de alertas de enfermedad huérfana. Todo se compara con los datos de entrenamiento del `champion`. | *Drift* en al menos el 30 % de las variables, o en una variable crítica (temperatura, biomarcadores) → alerta y evaluación de reentrenamiento (E11). |
 | **4. Desempeño real y equidad** | Recall por estado y diferencia de Recall entre subgrupos (Fairlearn), calculados con los diagnósticos confirmados a medida que llegan (S5). | Por debajo de los umbrales de E0 → reentrenamiento o *rollback* a la versión `anterior` (E7). |
 
 Las capas 1 y 2 se miden en tiempo real; la 3, cada día en el flujo F2 (T1); la 4, cada mes, porque depende de las etiquetas confirmadas.
@@ -482,7 +482,7 @@ Las capas 1 y 2 se miden en tiempo real; la 3, cada día en el flujo F2 (T1); la
 | :--- | :--- |
 | **Horario** | Una vez al mes. |
 | ***Drift*** | Alerta de la capa 3 (E10) que el análisis de causa raíz atribuye al modelo, no a un hospital. |
-| **Etiquetas nuevas** | ≥ 5.000 diagnósticos confirmados nuevos, o ≥ 10 casos de enfermedad huérfana confirmados. |
+| **Etiquetas nuevas** | Al menos 5.000 diagnósticos confirmados nuevos, o al menos 10 casos de enfermedad huérfana confirmados. |
 | **Desempeño** | Capa 4 por debajo de los umbrales de E0. Antes de reentrenar se revierte a la versión `anterior`. |
 
 **Suposiciones.**
@@ -542,20 +542,20 @@ Toda la infraestructura corre en **AWS, región `sa-east-1` (São Paulo)**, la m
 
 **Costo mensual estimado.** Son órdenes de magnitud en USD para la carga de la [sección 1.2](#12-problema-cuantificado); antes de implementar se confirman con la AWS Pricing Calculator. Los precios en São Paulo son entre 30 % y 50 % más altos que en las regiones de Estados Unidos.
 
-| Componente | Tamaño | ~USD / mes |
+| Componente | Tamaño | USD / mes (aproximado) |
 | :--- | :--- | ---: |
 | Servicio en producción (ECS Fargate) | 2 tareas de 1 vCPU y 2 GB, 24/7; hasta 4 en picos | 100 |
 | *Staging* (ECS Fargate) | 1 tarea, solo en horario laboral | 20 |
 | Application Load Balancer | Producción y *staging* | 50 |
 | NAT Gateway | 1, para que las tareas en subredes privadas salgan a internet | 50 |
-| AWS WAF y Amazon Cognito | ~300 médicos; Cognito no cobra a esta escala | 15 |
+| AWS WAF y Amazon Cognito | Alrededor de 300 médicos; Cognito no cobra a esta escala | 15 |
 | SageMaker Training Jobs (*spot*) | 1 a 3 ejecuciones de 2–4 h en `ml.m5.4xlarge` | 20 |
 | SageMaker Studio | 3 personas; las instancias se apagan por inactividad | 40 |
 | MLflow gestionado | Servidor más pequeño, encendido solo en horario laboral y durante F3 | 150 |
 | S3, KMS, ECR, CloudWatch, Step Functions, EventBridge, SNS y tareas batch | Pocos cientos de GB; flujos cortos y diarios | 50 |
-| **Total** | | **~500** |
+| **Total** | | **Alrededor de 500** |
 
-**Cómo se controla el costo.** El entrenamiento usa capacidad *spot* y solo corre cuando hay un disparador (E11); *staging*, MLflow y Studio se apagan fuera de uso; no hay componentes con costo fijo alto, como un clúster de Kubernetes, Spark o Airflow gestionado. Si MLflow quedara encendido 24/7, el total subiría a ~USD 800. El modo local no tiene costo de nube.
+**Cómo se controla el costo.** El entrenamiento usa capacidad *spot* y solo corre cuando hay un disparador (E11); *staging*, MLflow y Studio se apagan fuera de uso; no hay componentes con costo fijo alto, como un clúster de Kubernetes, Spark o Airflow gestionado. Si MLflow quedara encendido 24/7, el total subiría a unos USD 800. El modo local no tiene costo de nube.
 
 ---
 
