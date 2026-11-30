@@ -22,7 +22,21 @@ Este repositorio contiene la reestructuración de la propuesta de pipeline de ML
 
 ## Resumen Ejecutivo (Decisión Go/No-Go)
 
-> Pendiente.
+| | |
+| :--- | :--- |
+| **Qué se propone** | Un sistema de apoyo al diagnóstico para una red de unos 10 hospitales. Clasifica el estado clínico del paciente y alerta sobre posibles enfermedades huérfanas, desde la nube o desde el computador del consultorio cuando no hay conexión. El médico siempre toma la decisión final. |
+| **Recomendación** | **Go condicionado:** empezar con un piloto en 1 o 2 hospitales y extenderlo a toda la red solo si el piloto cumple los criterios de éxito (E0). |
+| **Costo y equipo** | Alrededor de USD 500 al mes en AWS (sección 5). 3 personas de ML y datos, con el apoyo de 1 o 2 médicos validadores. Sin GPU ni componentes con costo fijo alto. |
+| **Condiciones para el Go** (si falta una, la decisión es No-Go) | Convenios de uso de datos firmados con los hospitales. Aprobación del comité de ética. Concepto del INVIMA sobre si el sistema es un dispositivo médico. Médicos validadores con tiempo asignado. Un primer modelo que cumpla los criterios de E0 con datos históricos. |
+
+**Principales riesgos y su mitigación.**
+
+| Riesgo | Mitigación |
+| :--- | :--- |
+| Muy pocos casos de enfermedades huérfanas para entrenar. | Similitud con los perfiles de síntomas de Orphanet, que no requiere casos (E5). |
+| Los diagnósticos confirmados llegan semanas o meses después. | Monitoreo del *drift* de datos y de predicciones como alerta temprana (E10). |
+| El modelo funciona peor para algún grupo de pacientes. | La equidad entre subgrupos es un criterio que bloquea el paso a producción (E6). |
+| Un modelo defectuoso llega a producción. | Aprobación médica antes de cada cambio y reversión inmediata a la versión anterior (E7). |
 
 ---
 
@@ -399,7 +413,7 @@ El prototipo ya implementa una versión reducida de ambos flujos (ver [`docs/ser
 | **Para quién** | Hospitales y consultorios con conexión estable; sistemas de historia clínica que se integren por API. | Consultorios rurales con conectividad intermitente (S7). |
 | **Dónde corre** | AWS `sa-east-1` (São Paulo, la región más cercana a Colombia): ECS Fargate, 2 tareas (1 vCPU y 2 GB cada una) en 2 zonas de disponibilidad, detrás de un Application Load Balancer con HTTPS. Escala hasta 4 tareas por uso de CPU. | El computador del consultorio (alrededor de 4 GB de RAM, sin GPU) con Docker; el área de TI del hospital la instala una vez. |
 | **Acceso** | Médicos con usuario y contraseña (Amazon Cognito); sistemas externos con credenciales de cliente OAuth. AWS WAF filtra el tráfico malicioso. | Solo desde el mismo computador (`localhost`). |
-| **Actualización del modelo** | Al promover un nuevo `champion`, F3 (T1) fuerza un nuevo despliegue de ECS: arrancan tareas con el nuevo modelo y se retiran las anteriores sin cortar el servicio. | Al haber conexión, revisa una vez al día `champion.json` y descarga el modelo si cambió; sin conexión sigue con el último modelo descargado. |
+| **Actualización del modelo** | Al promover un nuevo `champion`, F3 (T1) fuerza un nuevo despliegue de ECS: arrancan tareas con el nuevo modelo y se retiran las anteriores sin cortar el servicio. | Al haber conexión, revisa una vez al día `champion.json` y descarga el modelo si cambió, a través de la API de la nube con el usuario del médico (sin credenciales de AWS en el computador); sin conexión sigue con el último modelo descargado. |
 | **Registro de predicciones** | Cada predicción (sin identificadores del paciente) se escribe en CloudWatch Logs con la versión del modelo; F2 la lleva a S3 para el monitoreo (E10). | Se guarda en un archivo local, como el prototipo, y se sincroniza a S3 cuando vuelve la conexión. |
 
 **Respuesta de la API (`POST /predecir`).** Estado clínico con la probabilidad de cada estado, nivel de confianza, alerta de enfermedad huérfana con las 3 enfermedades más parecidas, los 3 factores que más pesaron (SHAP) y la versión del modelo. Si la petición no cumple el esquema, se responde con error y no se predice. El contrato de la API se documenta en un archivo OpenAPI versionado con el código, para que los hospitales integren sus sistemas.
@@ -561,4 +575,10 @@ Toda la infraestructura corre en **AWS, región `sa-east-1` (São Paulo)**, la m
 
 ## 6. Prototipo Implementado
 
-> Pendiente.
+El repositorio incluye un prototipo funcional del modo local, documentado en [`docs/servicio-docker.md`](docs/servicio-docker.md). Sirve de punto de partida para el servicio de E9.
+
+| Ya demuestra | Todavía es propuesta |
+| :--- | :--- |
+| Servicio Flask en Docker con los 5 estados clínicos, formulario web y API REST. | Un modelo entrenado: el prototipo usa reglas fijas, no LightGBM ni la similitud con Orphanet. |
+| Validación de las entradas y registro de cada predicción. | Infraestructura en AWS, monitoreo y reentrenamiento. |
+| Pruebas con pytest y CI/CD con GitHub Actions. | Publicación de la imagen en Amazon ECR: el prototipo la publica en GitHub Container Registry. |
