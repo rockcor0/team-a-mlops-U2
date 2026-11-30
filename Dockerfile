@@ -22,7 +22,7 @@ COPY templates/ ./templates/
 # 6.1. Directorio donde se exportan las predicciones para el reporte de estadísticas
 RUN mkdir -p /app/data
 
-# 7. Ejecutar validación automatizada de los 4 estados clínicos durante el build
+# 7. Ejecutar validación automatizada de los 5 estados clínicos durante el build
 RUN python test_servicio.py
 
 # 8. Documentar el puerto en el que el servicio escucha peticiones

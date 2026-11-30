@@ -1,0 +1,33 @@
+# Archivos que no se envían al contexto de build de Docker.
+# La imagen solo necesita requirements.txt, el código fuente y templates/.
+
+# Control de versiones y CI/CD
+.git
+.gitignore
+.github
+
+# Entornos virtuales y cachés de Python
+.venv
+venv
+__pycache__
+*.py[cod]
+.pytest_cache
+
+# Pruebas unitarias con pytest (se ejecutan en el pipeline, no en la imagen)
+tests
+pytest.ini
+requirements-dev.txt
+
+# Predicciones registradas localmente
+data
+
+# Documentación y diagramas del pipeline
+*.md
+*.png
+*.pdf
+*.svg
+
+# Archivos del sistema operativo y editores
+.DS_Store
+.vscode
+.idea

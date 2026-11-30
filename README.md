@@ -1,4 +1,4 @@
-# Taller MLOps: Pipeline End-to-End y Servicio Clínico en Docker
+# Pipeline de MLOps para Diagnóstico Clínico de Enfermedades Comunes y Huérfanas (Versión 2)
 
 **Asignatura:** Electiva III — MLOps Engineering (Maestría en Inteligencia Artificial Aplicada)  
 
@@ -9,296 +9,339 @@
 
 ---
 
-## 1. Finalidad del Proyecto y de la Solución
-
-Este repositorio contiene la solución completa al taller de **Pipeline de MLOps y Contenerización con Docker** para un sistema médico de apoyo al diagnóstico clínico capaz de evaluar síntomas de pacientes tanto para **enfermedades comunes** (abundancia de datos) como para **enfermedades huérfanas** (escasez de datos):
-
-1. **Punto 1 — Diseño del Pipeline de MLOps:** Describe el flujo *end-to-end* (Diseño, Desarrollo y Producción/Monitoreo) junto con su diagrama general de arquitectura. Se presentó en la Unidad 1 y no forma parte de este repositorio.
-2. **Punto 2 — Servicio Contenerizado en Docker (`Dockerfile`, `model.py`, `app.py`):** Empaqueta un servicio web y API REST en **Python + Flask** dentro de una imagen de Docker para que cualquier médico pueda desplegar el modelo en su propio computador y obtener diagnósticos sin instalar dependencias locales.
+Reestructuración de la propuesta de la semana 1, escrita para que un equipo de tecnología decida si la implementa. Cambios frente a la original: [`CHANGELOG.md`](CHANGELOG.md). Original: [`propuesta-v1/`](propuesta-v1/). Prototipo: [`docs/servicio-docker.md`](docs/servicio-docker.md).
 
 ---
 
-## 2. Estructura del Directorio
+## Resumen Ejecutivo (Decisión Go/No-Go)
 
-```text
-team-a-mlops-U2/
-├── README.md                # Entregable Punto 2: Documentación de uso, construcción y pruebas
-├── Dockerfile               # Definición de la imagen personalizada de Docker
-├── requirements.txt         # Dependencias de Python (Flask)
-├── requirements-dev.txt     # Dependencias de desarrollo (pytest)
-├── pytest.ini               # Configuración de pytest
-├── model.py                 # Función del modelo simulado (retorna los 5 estados clínicos)
-├── estadisticas.py          # Registro de cada predicción y reporte de estadísticas
-├── app.py                   # Servicio Flask con interfaz web (/) y endpoints API (/predecir, /estadisticas)
-├── test_servicio.py         # Suite de validación automatizada de los 5 estados y endpoints
-├── tests/
-│   └── test_modelo.py       # Pruebas unitarias con pytest
-├── templates/
-│   └── index.html           # Página web interactiva para el médico
-└── .github/
-    └── workflows/
-        └── workflow.yaml    # Pipeline de CI/CD con GitHub Actions
-```
+| | |
+| :--- | :--- |
+| **Qué se propone** | Apoyo al diagnóstico para una red de unos 10 hospitales: clasifica el estado clínico y alerta sobre posibles enfermedades huérfanas, en la nube o sin conexión en el consultorio. El médico decide. |
+| **Recomendación** | **Go condicionado:** piloto en 1 o 2 hospitales; extender solo si cumple los criterios de E0. |
+| **Costo y equipo** | Alrededor de USD 500 al mes en AWS; 3 personas de ML y datos, y 1 o 2 médicos validadores. |
+| **Condiciones** (si falta una, No-Go) | Convenios de datos con los hospitales, aprobación del comité de ética, concepto del INVIMA, médicos validadores con tiempo asignado y un primer modelo que cumpla E0 con datos históricos. |
+
+| Riesgo | Mitigación |
+| :--- | :--- |
+| Pocos casos de enfermedades huérfanas. | Similitud con perfiles de Orphanet, que no requiere casos (E5). |
+| Los diagnósticos confirmados llegan tarde. | *Drift* de datos y predicciones como alerta temprana (E10). |
+| Peor desempeño en algún grupo de pacientes. | La equidad bloquea el paso a producción (E6). |
+| Un modelo defectuoso llega a producción. | Aprobación médica y reversión inmediata (E7). |
 
 ---
 
-## 3. Descripción de la Función del Modelo (`model.py`)
+## 1. Problema y Alcance
 
-La función `predecir_estado_paciente` recibe **mínimo 3 parámetros clínicos** (y un 4.º parámetro opcional de apoyo) y evalúa el cuadro del paciente para retornar exactamente alguno de los **5 estados exigidos**:
+Estimar, a partir de síntomas y datos clínicos, si un paciente puede sufrir una enfermedad **común** (muchos datos) o **huérfana** (muy pocos). Decirle `NO ENFERMO` a un paciente enfermo es el error más costoso.
 
-- `NO ENFERMO`
-- `ENFERMEDAD LEVE`
-- `ENFERMEDAD AGUDA`
-- `ENFERMEDAD CRÓNICA`
-- `ENFERMEDAD TERMINAL`
-
-### Parámetros de entrada
-
-| Parámetro | Tipo | Descripción Clínica |
+| Dimensión | Estimación | Consecuencia |
 | :--- | :--- | :--- |
-| `temperatura` | `float` | Temperatura corporal en grados Celsius (°C). Normal: $\le 37.2^\circ\text{C}$. Fiebre alta: $\ge 38.5^\circ\text{C}$. |
-| `duracion_dias` | `int` | Días de evolución de los síntomas. Cuadros $\ge 30$ días (o $\ge 14$ días con biomarcador alterado) indican cronicidad. |
-| `severidad_dolor` | `int` | Escala subjetiva de dolor/malestar de `0` (sin dolor) a `10` (dolor severo $\ge 7$). |
-| `biomarcador_anormal` | `int` *(opcional)* | `0` = Normal (valor por defecto), `1` = Alteración en laboratorio o signo de alarma clínica. |
+| Usuarios | Unos 10 hospitales y alrededor de 300 médicos, algunos rurales con conectividad intermitente. | Modo nube y modo local. |
+| Enfermedades comunes | Entre 1 y 2 millones de consultas. | Caben en una máquina; sin procesamiento distribuido. |
+| Enfermedades huérfanas | Decenas a cientos de casos por enfermedad; Orphanet aporta perfiles, no pacientes. | Se requieren técnicas para pocos datos. |
+| Carga y latencia | Hasta unas 5.000 predicciones diarias, en menos de 1 s. | API REST con pocas réplicas; sin *streaming*. |
 
-**Enfermedad terminal:** se predice cuando coinciden una evolución de $\ge 60$ días, dolor muy severo ($\ge 9$) y biomarcador alterado (`1`). Esta regla se evalúa antes que la de enfermedad crónica.
-
----
-
-## 4. Instrucciones Paso a Paso: Construir y Correr la Imagen de Docker
-
-### Prerrequisitos
-Tener **Docker** instalado y en ejecución en el sistema (Docker Desktop en Windows/Mac o Docker Engine en Linux).
-
-### Paso 1: Ubicarse en el directorio del proyecto
-Abrir una terminal y navegar a la carpeta donde se encuentra el `Dockerfile`:
-
-```bash
-cd team-a-mlops-U2
-```
-
-### Paso 2: Construir la imagen de Docker (`docker build`)
-Ejecutar el siguiente comando para construir la imagen llamada `servicio-medico-ml`:
-
-```bash
-docker build -t servicio-medico-ml:1.0 .
-```
-
-Para verificar que la imagen fue creada correctamente:
-
-```bash
-docker images | grep servicio-medico-ml
-```
-
-### Paso 3: Ejecutar el contenedor (`docker run`)
-Iniciar el contenedor mapeando el puerto `5000` de la máquina local al puerto `5000` del contenedor:
-
-```bash
-docker run -d -p 5000:5000 --name contenedor-medico servicio-medico-ml:1.0
-```
-
-*(Nota para usuarios de macOS: si el puerto `5000` está ocupado por AirPlay Receiver, puede mapearse cualquier otro puerto local, por ejemplo `-p 5050:5000`, accediendo a `http://localhost:5050`).*
-
-Para conservar las estadísticas de predicciones aunque el contenedor se elimine, se puede montar un volumen en `/app/data`:
-
-```bash
-docker run -d -p 5000:5000 -v "$(pwd)/data:/app/data" --name contenedor-medico servicio-medico-ml:1.0
-```
-
-Para comprobar que el contenedor está corriendo:
-
-```bash
-docker ps
-```
+**Alcance:** datos estructurados (signos vitales, síntomas, laboratorio, edad, sexo), predicción en línea, monitoreo y reentrenamiento. **Fuera:** texto libre (NLP), imágenes, genómica y decisiones sin el médico.
 
 ---
 
-## 5. Cómo Obtener Respuestas del Modelo (Los 5 Estados Clínicos)
+## 2. Suposiciones Globales
 
-El servicio ofrece **3 formas** de uso para comodidad del médico o evaluador:
-
-### Opción A: A través del Navegador Web (Interfaz Gráfica para el Médico)
-1. Abrir en cualquier navegador web:  
-   **http://localhost:5000**
-2. Ingresar los valores clínicos del paciente (o pulsar cualquiera de los **5 botones de casos de prueba rápidos** incluidos en la interfaz) y hacer clic en **"Evaluar Estado del Paciente"**.
-
----
-
-### Opción B: A través del Endpoint de API con `POST /predecir` (JSON)
-
-Se pueden enviar los parámetros como un diccionario JSON o como una lista de valores:
-
-#### 1. Obtener estado `NO ENFERMO`
-```bash
-curl -X POST http://localhost:5000/predecir \
-  -H "Content-Type: application/json" \
-  -d '{"temperatura": 36.6, "duracion_dias": 1, "severidad_dolor": 1, "biomarcador_anormal": 0}'
-```
-**Respuesta esperada:**
-```json
-{
-  "estado": "NO ENFERMO",
-  "justificacion": "Signos vitales dentro de rangos normales, sin dolor significativo ni alteraciones en biomarcadores.",
-  "parametros_recibidos": {
-    "biomarcador_anormal": 0,
-    "duracion_dias": 1,
-    "severidad_dolor": 1,
-    "temperatura": 36.6
-  }
-}
-```
-
-#### 2. Obtener estado `ENFERMEDAD LEVE`
-```bash
-curl -X POST http://localhost:5000/predecir \
-  -H "Content-Type: application/json" \
-  -d '{"temperatura": 37.6, "duracion_dias": 3, "severidad_dolor": 4, "biomarcador_anormal": 0}'
-```
-**Respuesta esperada:** `"estado": "ENFERMEDAD LEVE"`
-
-#### 3. Obtener estado `ENFERMEDAD AGUDA`
-```bash
-curl -X POST http://localhost:5000/predecir \
-  -H "Content-Type: application/json" \
-  -d '{"temperatura": 39.1, "duracion_dias": 4, "severidad_dolor": 8, "biomarcador_anormal": 1}'
-```
-**Respuesta esperada:** `"estado": "ENFERMEDAD AGUDA"`
-
-#### 4. Obtener estado `ENFERMEDAD CRÓNICA`
-```bash
-curl -X POST http://localhost:5000/predecir \
-  -H "Content-Type: application/json" \
-  -d '{"temperatura": 37.4, "duracion_dias": 45, "severidad_dolor": 5, "biomarcador_anormal": 1}'
-```
-**Respuesta esperada:** `"estado": "ENFERMEDAD CRÓNICA"`
-
-#### 5. Obtener estado `ENFERMEDAD TERMINAL`
-```bash
-curl -X POST http://localhost:5000/predecir \
-  -H "Content-Type: application/json" \
-  -d '{"temperatura": 37.0, "duracion_dias": 120, "severidad_dolor": 9, "biomarcador_anormal": 1}'
-```
-**Respuesta esperada:** `"estado": "ENFERMEDAD TERMINAL"`
-
-#### Envío alternativo como lista de 3 valores:
-```bash
-curl -X POST http://localhost:5000/predecir \
-  -H "Content-Type: application/json" \
-  -d '{"valores": [39.0, 2, 8]}'
-```
+| ID | Suposición | Implicación |
+| :--- | :--- | :--- |
+| **S1** | Es **apoyo al diagnóstico**; el médico decide. | Cada predicción se muestra con confianza y explicación, y se registra con su versión de modelo. |
+| **S2** | Datos **tabulares y estructurados**. | Modelos de árboles; sin NLP ni GPU. |
+| **S3** | **Equipo pequeño**: 3 personas y 1 o 2 médicos validadores. | Servicios gestionados y pocas herramientas. |
+| **S4** | Datos **sensibles** (Ley 1581 de 2012); posible **dispositivo médico** ante el INVIMA. | Anonimización obligatoria y trazabilidad modelo–datos–predicciones. |
+| **S5** | Las **etiquetas llegan tarde** (semanas o meses). | El monitoreo se apoya en *drift* y confianza. |
+| **S6** | Se **puede usar nube** con datos seudonimizados. | Entrenamiento, registro y servicio en AWS. |
+| **S7** | El **modo local** corre en un PC de unos 4 GB de RAM, sin GPU y con conexión intermitente. | Todo en CPU; el mismo modelo sirve en ambos modos. |
 
 ---
 
-### Opción C: A través de petición `GET /predecir` (Directo en URL o navegador)
+## 3. Diagrama General del Pipeline
 
-También se puede consultar directamente desde la barra de direcciones del navegador o con `curl`:
+Cada nodo indica la etapa (sección 4) y su tecnología. Las líneas punteadas son la sincronización del modo local.
 
-- **NO ENFERMO:**  
-  `http://localhost:5000/predecir?temperatura=36.6&duracion_dias=1&severidad_dolor=1`
-- **ENFERMEDAD LEVE:**  
-  `http://localhost:5000/predecir?temperatura=37.6&duracion_dias=3&severidad_dolor=4`
-- **ENFERMEDAD AGUDA:**  
-  `http://localhost:5000/predecir?temperatura=39.1&duracion_dias=4&severidad_dolor=8`
-- **ENFERMEDAD CRÓNICA:**  
-  `http://localhost:5000/predecir?temperatura=37.4&duracion_dias=45&severidad_dolor=5`
-- **ENFERMEDAD TERMINAL:**  
-  `http://localhost:5000/predecir?temperatura=37.0&duracion_dias=120&severidad_dolor=9&biomarcador_anormal=1`
+```mermaid
+flowchart LR
+  subgraph H[Hospitales]
+    HC[Historias clínicas] --> SEU[E2 Seudonimización HMAC<br/>k-anonimato]
+  end
+  EXT[SIVIGILA / Orphanet] --> LAND
+  SEU --> LAND
+
+  subgraph D[Datos · S3]
+    LAND[E1 landing] --> VAL{E3 Validación<br/>Pandera}
+    VAL -->|ok| CUR[curated]
+    VAL -->|falla| QUA[quarantine]
+    CUR --> FEAT[E4 Características<br/>DVC]
+  end
+
+  subgraph M[Desarrollo · SageMaker]
+    FEAT --> TRAIN[E5 Entrenamiento<br/>LightGBM · similitud HPO · Isolation Forest]
+    TRAIN --> GATE{E6 Quality gate<br/>Fairlearn · SHAP}
+    GATE -->|aprobado por médico| REG[E7 Registro<br/>MLflow champion]
+  end
+
+  subgraph P[Despliegue]
+    GIT[E8 GitHub Actions] --> ECR[ECR]
+    ECR --> NUBE[E9 Nube<br/>ECS Fargate + ALB]
+    ECR --> LOCAL[E9 Local<br/>Docker]
+    REG --> NUBE
+    REG -.-> LOCAL
+  end
+
+  MED((Médico)) <--> NUBE
+  MED <--> LOCAL
+  NUBE --> MON[E10 Monitoreo<br/>Evidently · CloudWatch]
+  LOCAL -.sincroniza.-> MON
+  MON -->|alerta| RE[E11 Reentrenamiento]
+  CUR -->|diagnósticos confirmados| RE
+  RE --> TRAIN
+```
+
+La orquestación (T1) coordina los flujos batch; la inferencia es en línea y no pasa por ella.
 
 ---
 
-## 6. Reporte de Estadísticas de las Predicciones (`GET /estadisticas`)
+## 4. Etapas del Pipeline
 
-Cada predicción realizada (desde la interfaz web o desde `/predecir`) se exporta como una línea JSON en el archivo `/app/data/predicciones.jsonl` del contenedor (configurable con la variable de entorno `RUTA_ESTADISTICAS`). Las peticiones con datos inválidos no se registran.
+Cada etapa indica su objetivo, proceso, suposiciones y decisiones tecnológicas con lo descartado.
 
-El reporte se obtiene en el navegador (también hay un enlace en la interfaz web) o con `curl`:
+### Fase de Diseño
 
-```bash
-curl http://localhost:5000/estadisticas
-```
+#### E0. Requisitos y criterios de éxito
 
-**Respuesta esperada:**
-```json
-{
-  "fecha_ultima_prediccion": "2026-11-19T20:14:38-05:00",
-  "predicciones_por_categoria": {
-    "ENFERMEDAD AGUDA": 1,
-    "ENFERMEDAD CRÓNICA": 0,
-    "ENFERMEDAD LEVE": 0,
-    "ENFERMEDAD TERMINAL": 1,
-    "NO ENFERMO": 0
-  },
-  "total_predicciones": 2,
-  "ultimas_predicciones": [
-    {
-      "estado": "ENFERMEDAD TERMINAL",
-      "fecha": "2026-11-19T20:14:38-05:00",
-      "parametros": {"biomarcador_anormal": 1, "duracion_dias": 120, "severidad_dolor": 9, "temperatura": 37.0}
-    },
-    {
-      "estado": "ENFERMEDAD AGUDA",
-      "fecha": "2026-11-19T20:14:38-05:00",
-      "parametros": {"biomarcador_anormal": 1, "duracion_dias": 4, "severidad_dolor": 8, "temperatura": 39.1}
-    }
-  ]
-}
-```
+Criterios fijados antes de entrenar, en `config/criterios.yaml` (versionado; los cambios los aprueba un médico). Los usan E6 y E10.
 
-| Campo | Descripción |
+| Criterio | Umbral inicial |
 | :--- | :--- |
-| `predicciones_por_categoria` | Número total de predicciones por cada una de las 5 categorías. |
-| `ultimas_predicciones` | Últimas 5 predicciones realizadas, de la más reciente a la más antigua. |
-| `fecha_ultima_prediccion` | Fecha y hora de la última predicción (`null` si aún no hay predicciones). |
+| Recall de `AGUDA`, `CRÓNICA` y `TERMINAL` | Al menos 0,90 por estado |
+| F1 macro de los 5 estados | Al menos 0,75 |
+| Recall / precisión de la alerta huérfana | Al menos 0,80 / al menos 0,20 |
+| Error de calibración (ECE) | Como máximo 0,05 |
+| Diferencia de Recall entre subgrupos | Como máximo 5 puntos porcentuales |
+| Latencia p95 | Menos de 1 s en nube y de 2 s en local |
+| Disponibilidad en nube | Al menos 99,5 % mensual |
 
----
+- **Suposición E0-a:** son umbrales de diseño, no validados clínicamente; se revisan tras el primer entrenamiento.
+- **Decisión:** no usar *accuracy*, porque con este desbalance un modelo que ignora las huérfanas supera el 99 %.
 
-## 7. Detener y Eliminar el Contenedor
+### Fase de Datos
 
-Cuando se desee finalizar el servicio:
+#### E1. Ingesta de datos
 
-```bash
-docker stop contenedor-medico
-docker rm contenedor-medico
-```
+**Proceso.** Un contenedor en cada hospital extrae cada día la historia clínica y el laboratorio (HL7 FHIR o CSV), seudonimiza (E2), convierte a Parquet y sube a la zona `landing` de S3, cifrado con KMS. SIVIGILA (trimestral) y Orphadata con la ontología HPO (semestral) entran por un flujo aparte (T1).
 
----
+- **E1-a:** cada hospital permite instalar el contenedor con lectura de su historia clínica. *Si no*, envía un CSV seudonimizado por SFTP.
+- **E1-b:** SIVIGILA requiere convenio con el INS. *Sin él*, las huérfanas dependen de la red y Orphanet.
 
-## 8. Pruebas Unitarias
+| Decisión | Justificación | Descartado |
+| :--- | :--- | :--- |
+| Batch diario | 5.000 consultas al día no requieren tiempo real. | Kafka, Kinesis. |
+| Contenedor Python (pandas) | Igual en todo hospital; el equipo lo domina. | Airbyte: otro servidor. |
+| S3 (`landing`, `curated`, `quarantine`) en Parquet | Barato, cifrado y auditable. | RDS, Redshift: costo fijo. |
+| Sin procesamiento distribuido | Los datos caben en memoria. | Spark / EMR. |
 
-Las pruebas unitarias (`tests/test_modelo.py`) usan **pytest** y verifican que:
+#### E2. Anonimización y gobierno de datos
 
-1. Distintos grupos de parámetros de entrada producen las **5 categorías** del modelo.
-2. Antes de cualquier predicción, `GET /estadisticas` retorna los **valores por defecto** (conteos en 0, sin predicciones y sin fecha).
-3. Después de una predicción, la **última predicción** de las estadísticas es la esperada.
+**Proceso.** En el hospital se eliminan los identificadores directos y el del paciente se reemplaza por un **seudónimo HMAC-SHA256** con una llave que solo guarda el hospital; así se unen consultas y confirmaciones (E11) sin conocer la identidad. Se generalizan municipio y fechas, y se verifica **k-anonimato (k = 5)** antes de enviar. En la nube: mínimo privilegio, auditoría y retención automática.
 
-Cada prueba usa su propio archivo de estadísticas temporal, por lo que no modifican los datos reales.
+- **E2-a:** existe base legal (autorización o comité de ética). Es prerrequisito, no tarea del pipeline.
+- **E2-b:** en huérfanas el riesgo de re-identificación es alto. *Implicación:* generalización más agresiva.
 
-Para correrlas localmente:
+| Decisión | Justificación | Descartado |
+| :--- | :--- | :--- |
+| HMAC en lugar de borrar el identificador | Permite el reentrenamiento sin re-identificar. | Borrarlo. |
+| Python y pycanon | Reglas explícitas y probadas con pytest. | Presidio: para texto libre. |
+| IAM, CloudTrail y ciclo de vida de S3 | Incluidos en AWS. | Lake Formation: innecesario. |
 
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements-dev.txt
-pytest -v
-```
+#### E3. Validación y calidad de datos
 
----
+**Proceso.** Cada lote se valida contra un esquema de tipos y rangos (por ejemplo, temperatura de 30 a 45 °C). Lo inválido va a `quarantine` con su motivo; lo válido, a `curated`. Si se rechaza más del 5 % del lote, se retiene completo y se avisa: suele ser un cambio en el sistema de origen.
 
-## 9. Pipeline de CI/CD con GitHub Actions
+- **E3-a:** los rangos los definen los médicos y admiten todo valor fisiológicamente posible.
 
-El pipeline está definido en `.github/workflows/workflow.yaml`. La rama `main` está protegida, por lo que los cambios solo ingresan mediante pull requests.
+| Decisión | Justificación | Descartado |
+| :--- | :--- | :--- |
+| Pandera | Esquemas en Python, sin servidor. | Great Expectations: excesivo para 20 variables. |
+| El mismo esquema valida las peticiones al servicio (E9) | El modelo nunca recibe lo que rechazaría en entrenamiento. | Validar solo en entrenamiento. |
 
-| Evento | Tareas |
+#### E4. Ingeniería de características y versionamiento
+
+**Proceso.** Un **paquete de Python** compartido calcula las variables igual en entrenamiento y en el servicio, y codifica los síntomas con la ontología **HPO**, el lenguaje de Orphanet. **DVC** versiona cada conjunto en S3 y lo vincula al commit y al modelo.
+
+- **E4-a:** el médico aporta todas las variables en la consulta. *Implicación:* no se necesita almacén de características en línea.
+
+| Decisión | Justificación | Descartado |
+| :--- | :--- | :--- |
+| Paquete compartido (pandas, scikit-learn) | Evita el *training-serving skew* sin otro servicio. | Feature Store: para varios equipos y acceso en línea. |
+| DVC sobre S3 | Responde con qué datos se entrenó cada modelo (S4). | Versionado de S3 solo. |
+
+### Fase de Desarrollo
+
+#### E5. Entrenamiento y experimentación
+
+**Modelo:** tres componentes en un solo artefacto.
+
+| Componente | Técnica |
 | :--- | :--- |
-| **Pull request contra `main`** | 1. Comenta en el PR: *"CI/CD en acción. Ejecutando tareas …"*.<br>2. Corre las pruebas unitarias.<br>3. Si pasan, comenta en el PR: *"CI/CD terminado con éxito."*. |
-| **Commit en `main`** (merge de un PR) | 1. Vuelve a correr las pruebas unitarias.<br>2. Si pasan, construye la imagen de Docker y la publica en GitHub Packages (`ghcr.io`). |
+| Clasificador de los 5 estados | LightGBM con pesos por clase y calibración isotónica. |
+| Buscador de enfermedades huérfanas | Similitud del coseno entre los síntomas HPO del paciente y cerca de 6.000 perfiles de Orphanet; no necesita casos. |
+| Detector de atípicos | Isolation Forest. |
 
-### Usar la imagen publicada
+La alerta huérfana se activa por alta similitud, o por paciente atípico con baja confianza, y sugiere las 3 enfermedades más parecidas.
 
-La imagen publicada en GitHub Packages se puede descargar y ejecutar sin construirla localmente:
+**Proceso.** Prueba con los últimos 3 meses y sin mezclar pacientes entre conjuntos; 50 intentos de búsqueda bayesiana de hiperparámetros; calibración y ajuste de umbrales; registro de cada experimento (E7).
 
-```bash
-docker pull ghcr.io/rockcor0/team-a-mlops-u2:latest
-docker run -d -p 5000:5000 --name contenedor-medico ghcr.io/rockcor0/team-a-mlops-u2:latest
-```
+**Dónde y con qué.** Exploración en **SageMaker Studio**, sin sacar los datos. Entrenamiento como **SageMaker Training Job** en `ml.m5.4xlarge` (16 vCPU, 64 GB, sin GPU) con capacidad *spot*: de 2 a 4 horas por ejecución.
 
-Además de `latest`, cada imagen se etiqueta con el SHA corto del commit de `main` que la generó (por ejemplo, `sha-1a2b3c4`).
+- **E5-a:** los perfiles de Orphanet reflejan a la población local. *Si no*, los casos confirmados (E11) lo revelan.
+- **E5-b:** las métricas huérfanas tienen alta varianza. *Implicación:* el *quality gate* usa el límite inferior del intervalo de confianza.
+
+| Decisión | Justificación | Descartado |
+| :--- | :--- | :--- |
+| LightGBM | Rápido en CPU, maneja nulos y es compatible con SHAP. | XGBoost: más lento. Redes neuronales: menos explicables. |
+| Similitud HPO | Conocimiento médico curado, en milisegundos y explicable. | Redes prototípicas: GPU y más casos. |
+| Pesos por clase | Sin datos falsos. | SMOTE: pacientes imposibles. |
+| Optuna y scikit-learn | Estándar, sin servidor. | SageMaker Automatic Model Tuning: costo extra. |
+| Training Jobs *spot* | Se paga solo al entrenar. | EC2 permanente; GPU. |
+
+#### E6. Evaluación y *quality gate*
+
+**Proceso.** El candidato (*challenger*) se rechaza si incumple E0, si la diferencia de Recall entre sexo, edad, zona u hospital supera E0, o si empeora en más de 1 punto el Recall de un estado crítico frente al modelo en producción (*champion*). Se generan explicaciones SHAP, y un médico validador aprueba o rechaza.
+
+- **E6-a:** la revisión médica toma hasta una semana. En salud, la seguridad pesa más que la velocidad.
+- **E6-b:** los subgrupos con menos de 30 casos se reportan sin bloquear.
+
+| Decisión | Justificación | Descartado |
+| :--- | :--- | :--- |
+| Fairlearn | Mide cualquier métrica por subgrupo. | Cálculo manual. |
+| SHAP | Exacto en árboles; el médico ve la misma explicación. | LIME: inestable. |
+
+#### E7. Registro de modelos
+
+**Proceso.** Cada versión guarda el artefacto, el *hash* de los datos, el commit, el reporte y la aprobación médica. Al aprobarse, el alias `champion` pasa a la nueva versión y la previa queda como `anterior`; se escribe `champion.json` en S3 con la ruta del modelo. **El servicio lee ese archivo, no MLflow.** Para revertir basta con mover el alias y el archivo.
+
+| Decisión | Justificación | Descartado |
+| :--- | :--- | :--- |
+| MLflow gestionado en SageMaker, encendido solo en horario laboral | Abierto y sin servidor propio; apagarlo reduce su costo a un tercio. | MLflow en EC2: mantenimiento. Weights & Biases: datos fuera de AWS. |
+
+### Fase de Despliegue
+
+#### E8. CI/CD
+
+**Proceso.** En cada *pull request*: *ruff*, pytest, una prueba de integración con un modelo pequeño y datos sintéticos, y `terraform plan`, más la aprobación de otro integrante. Al integrar a `main`: imágenes a ECR, despliegue en *staging* con pruebas de humo y, tras **aprobación manual**, despliegue gradual en producción con reversión automática. El modelo no viaja en la imagen: un modelo nuevo no exige reconstruirla.
+
+- **E8-a:** *staging* usa solo datos sintéticos.
+
+| Decisión | Justificación | Descartado |
+| :--- | :--- | :--- |
+| GitHub Actions | Ya se usa en el prototipo. | Jenkins: otro servidor. |
+| Terraform | Infraestructura revisable y reproducible. | Consola manual. |
+| OIDC con AWS | Credenciales temporales. | Llaves de larga duración. |
+
+#### E9. Despliegue y consumo del modelo
+
+Una **única imagen Docker** con la API en Flask (evolución del prototipo) sirve en dos modos. Al arrancar carga el modelo que indica `champion.json`.
+
+| | **Nube (por defecto)** | **Local** |
+| :--- | :--- | :--- |
+| Dónde | AWS São Paulo: ECS Fargate, de 2 a 4 tareas de 1 vCPU y 2 GB, con balanceador HTTPS. | PC del consultorio con Docker, instalado por TI del hospital. |
+| Acceso | Médicos con Cognito; sistemas con OAuth; WAF. | Solo `localhost`. |
+| Modelo nuevo | Redespliegue de ECS sin cortar el servicio. | Revisa una vez al día y descarga por la API de la nube con el usuario del médico; sin conexión, usa el último. |
+| Predicciones | CloudWatch Logs, luego S3 (E10). | Archivo local, subido por la API al volver la conexión. |
+
+**Respuesta de `POST /predecir`:** estado clínico con sus probabilidades, confianza, alerta huérfana con las 3 enfermedades más parecidas, los 3 factores SHAP principales y la versión del modelo. Contrato documentado en OpenAPI.
+
+- **E9-a:** la petición solo trae el seudónimo del paciente. En modo local lo calcula el contenedor con la llave del hospital, así que el identificador no sale del consultorio.
+- **E9-b:** un consultorio puede pasar días sin conexión. *Implicación:* la interfaz avisa si el modelo tiene más de 30 días.
+
+| Decisión | Justificación | Descartado |
+| :--- | :--- | :--- |
+| Flask con Gunicorn | Continuidad con el prototipo; suficiente para esta carga. | FastAPI: reescribir sin ganancia. |
+| ECS Fargate | Contenedores sin servidores. | EKS: sobredimensionado. Lambda: arranques en frío. |
+| Docker en local | Misma imagen; Podman si la licencia no aplica. | Instalar Python en cada PC. |
+
+### Fase de Monitoreo y Mejora Continua
+
+#### E10. Monitoreo
+
+| Capa | Señales | Acción |
+| :--- | :--- | :--- |
+| Servicio (tiempo real) | Latencia, errores, disponibilidad. | Latencia p95 mayor a 1 s o errores por encima del 1 % → alerta. |
+| Entradas (tiempo real) | Rechazos del esquema por hospital. | Por encima del 5 % → revisar el hospital. |
+| *Drift* (diario) | Kolmogorov-Smirnov y Wasserstein (numéricas), Jensen-Shannon (categóricas), distribución de predicciones y confianza. | *Drift* en al menos el 30 % de las variables o en una crítica → evaluar reentrenamiento. |
+| Desempeño y equidad (mensual) | Recall por estado y subgrupo con diagnósticos confirmados. | Por debajo de E0 → revertir y reentrenar. |
+
+***Concept drift*:** el **súbito** (brote epidémico) se ve como un salto diario; el **gradual o incremental** (envejecimiento de la población), como una tendencia semanal; el **recurrente** (temporada de dengue) se compara con la misma temporada del año anterior para no reentrenar en vano.
+
+**Causa raíz:** ante una alerta se descarta primero la infraestructura, luego un hospital puntual y por último el modelo. **Dashboards:** CloudWatch para el equipo técnico, reportes de Evidently para ML y un reporte mensual de equidad para los médicos.
+
+- **E10-a:** los umbrales de alerta se ajustan en los primeros meses para evitar falsas alarmas.
+
+| Decisión | Justificación | Descartado |
+| :--- | :--- | :--- |
+| Evidently AI | Implementa KS, Wasserstein y Jensen-Shannon, sin servidor. | SageMaker Model Monitor: para endpoints. Arize: datos fuera de AWS. |
+| CloudWatch y SNS | Ya integrados con ECS. | Prometheus y Grafana: hay que operarlos. |
+
+#### E11. Retroalimentación y reentrenamiento
+
+**Proceso.** El diagnóstico confirmado (CIE-10) llega en los lotes del hospital y se une a la predicción por el seudónimo. Se reentrena con **todos** los datos cuando ocurre lo primero de: un mes transcurrido, *drift* atribuido al modelo, 5.000 confirmaciones nuevas o 10 casos huérfanos, o desempeño bajo E0. El candidato pasa por E6.
+
+- **E11-a:** la opinión del médico ("de acuerdo" o "en desacuerdo") está sesgada. *Implicación:* sirve para monitorear, **no como etiqueta**.
+- **E11-b:** si los médicos confían en el modelo, sus diagnósticos se le parecen. *Implicación:* se audita mensualmente una muestra aleatoria.
+
+| Decisión | Justificación | Descartado |
+| :--- | :--- | :--- |
+| Reentrenar por disparadores | Cada modelo se evalúa y aprueba. | Aprendizaje en línea: sin control (S1). |
+| Etiquetas desde la historia clínica | Ya existen. | Label Studio. |
+
+### Proceso Transversal
+
+#### T1. Orquestación
+
+| Flujo | Disparador | Pasos |
+| :--- | :--- | :--- |
+| F1. Validación | Archivo en `landing`. | Validar → `curated` / `quarantine` (E3). |
+| F2. Monitoreo | Diario a las 6:00. | *Drift* y calidad → alertas (E10). |
+| F3. Reentrenamiento | Disparadores de E11. | Entrenar → evaluar → **aprobación médica** → `champion` (E5–E7). |
+| F4. Fuentes externas | Trimestral y semestral. | Descargar → validar (E1). |
+
+EventBridge dispara; Step Functions encadena, reintenta hasta 3 veces y avisa por SNS. En F3 envía al médico un correo con enlaces para aprobar o rechazar, y espera su respuesta. Los procesos batch corren en Fargate y el entrenamiento en SageMaker.
+
+- **T1-a:** son 4 flujos que cambian poco.
+
+| Decisión | Justificación | Descartado |
+| :--- | :--- | :--- |
+| EventBridge y Step Functions | Sin servidor, con reintentos y espera de aprobación, por pocos dólares al mes. | Airflow / MWAA: cientos de dólares fijos al mes; excesivo para 4 flujos. |
+| Fargate para batch | Sin límite de duración. | Lambda: máximo 15 minutos. |
+
+---
+
+## 5. Infraestructura Cloud y Costos
+
+Todo en **AWS `sa-east-1` (São Paulo)**, definido con Terraform y replicado a menor escala en *staging*. Tres imágenes en ECR: `servicio` (Fargate y local), `batch` (F1, F2, F4) y `entrenamiento` (SageMaker).
+
+| Componente | Tamaño | USD / mes (aproximado) |
+| :--- | :--- | ---: |
+| Servicio (Fargate) | 2 tareas, 24/7 | 100 |
+| *Staging* | 1 tarea en horario laboral | 20 |
+| Balanceadores | Producción y *staging* | 50 |
+| NAT Gateway | 1 | 50 |
+| WAF y Cognito | Unos 300 médicos | 15 |
+| Training Jobs *spot* | 1 a 3 ejecuciones | 20 |
+| SageMaker Studio | 3 personas | 40 |
+| MLflow gestionado | Horario laboral | 150 |
+| S3, CloudWatch, Step Functions y otros | | 50 |
+| **Total** | | **Alrededor de 500** |
+
+Son órdenes de magnitud por confirmar con la AWS Pricing Calculator. Con MLflow encendido 24/7, el total sube a unos USD 800. El modo local no tiene costo de nube.
+
+---
+
+## 6. Prototipo Implementado
+
+[`docs/servicio-docker.md`](docs/servicio-docker.md) documenta el punto de partida de E9: servicio Flask en Docker con los 5 estados, validación de entradas, registro de predicciones, pruebas con pytest y CI/CD con GitHub Actions. Todavía es propuesta: el modelo entrenado (hoy son reglas), la infraestructura en AWS, el monitoreo y el reentrenamiento.

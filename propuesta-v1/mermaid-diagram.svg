@@ -1,0 +1,114 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 837.0077499999998 1281.8" width="837.0077499999998" height="1281.8" style="--bg:#18181B;--fg:#F4F4F5;--line:#71717A;--muted:#A1A1AA;--surface:#27272A;--border:#3F3F46;background:var(--bg)">
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap');
+  text { font-family: 'Inter', system-ui, sans-serif; }
+  svg {
+    /* Derived from --bg and --fg (overridable via --line, --accent, etc.) */
+    --_text:          var(--fg);
+    --_text-sec:      var(--muted, color-mix(in srgb, var(--fg) 60%, var(--bg)));
+    --_text-muted:    var(--muted, color-mix(in srgb, var(--fg) 40%, var(--bg)));
+    --_text-faint:    color-mix(in srgb, var(--fg) 25%, var(--bg));
+    --_line:          var(--line, color-mix(in srgb, var(--fg) 50%, var(--bg)));
+    --_arrow:         var(--accent, color-mix(in srgb, var(--fg) 85%, var(--bg)));
+    --_node-fill:     var(--surface, color-mix(in srgb, var(--fg) 3%, var(--bg)));
+    --_node-stroke:   var(--border, color-mix(in srgb, var(--fg) 20%, var(--bg)));
+    --_group-fill:    var(--bg);
+    --_group-hdr:     color-mix(in srgb, var(--fg) 5%, var(--bg));
+    --_inner-stroke:  color-mix(in srgb, var(--fg) 12%, var(--bg));
+    --_key-badge:     color-mix(in srgb, var(--fg) 10%, var(--bg));
+  }
+</style>
+<defs>
+  <marker id="arrowhead" markerWidth="8" markerHeight="5" refX="7" refY="2.5" orient="auto">
+    <polygon points="0 0, 8 2.5, 0 5" fill="var(--_arrow)" stroke="var(--_arrow)" stroke-width="0.75" stroke-linejoin="round" />
+  </marker>
+  <marker id="arrowhead-start" markerWidth="8" markerHeight="5" refX="1" refY="2.5" orient="auto-start-reverse">
+    <polygon points="8 0, 0 2.5, 8 5" fill="var(--_arrow)" stroke="var(--_arrow)" stroke-width="0.75" stroke-linejoin="round" />
+  </marker>
+</defs>
+<g class="subgraph" data-id="F1" data-label="1. ETAPA DE DISEÑO Y DATOS (Ingesta y Gobernanza)">
+  <rect x="185.35049999999995" y="486.8" width="611.6572499999997" height="266.70000000000005" rx="0" ry="0" fill="var(--_group-fill)" stroke="var(--_node-stroke)" stroke-width="1" />
+  <rect x="185.35049999999995" y="486.8" width="611.6572499999997" height="28" rx="0" ry="0" fill="var(--_group-hdr)" stroke="var(--_node-stroke)" stroke-width="1" />
+  <text x="197.35049999999995" y="500.8" font-size="12" font-weight="600" fill="var(--_text-sec)" dy="4.199999999999999">1. ETAPA DE DISEÑO Y DATOS (Ingesta y Gobernanza)</text>
+</g>
+<g class="subgraph" data-id="F2" data-label="2. ETAPA DE DESARROLLO Y ENTRENAMIENTO (Modelado Híbrido)">
+  <rect x="105.84387499999994" y="813.5" width="491.13299999999987" height="402.30000000000007" rx="0" ry="0" fill="var(--_group-fill)" stroke="var(--_node-stroke)" stroke-width="1" />
+  <rect x="105.84387499999994" y="813.5" width="491.13299999999987" height="28" rx="0" ry="0" fill="var(--_group-hdr)" stroke="var(--_node-stroke)" stroke-width="1" />
+  <text x="117.84387499999994" y="827.5" font-size="12" font-weight="600" fill="var(--_text-sec)" dy="4.199999999999999">2. ETAPA DE DESARROLLO Y ENTRENAMIENTO (Modelado Híbrido)</text>
+</g>
+<g class="subgraph" data-id="F3" data-label="3. ETAPA DE PRODUCCIÓN Y MONITOREO (Despliegue y Mejora Continua)">
+  <rect x="52.95549999999992" y="58" width="664.0819999999999" height="300.5" rx="0" ry="0" fill="var(--_group-fill)" stroke="var(--_node-stroke)" stroke-width="1" />
+  <rect x="52.95549999999992" y="58" width="664.0819999999999" height="28" rx="0" ry="0" fill="var(--_group-hdr)" stroke="var(--_node-stroke)" stroke-width="1" />
+  <text x="64.95549999999992" y="72" font-size="12" font-weight="600" fill="var(--_text-sec)" dy="4.199999999999999">3. ETAPA DE PRODUCCIÓN Y MONITOREO (Despliegue y Mejora Continua)</text>
+</g>
+<polyline class="edge" data-from="A3" data-to="B1" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="528.4702499999999,737.5 528.4702499999999,795.5 427.93254166666657,795.5 427.9325416666665,857.5" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="B4" data-to="C1" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="351.4103749999999,1199.8000000000002 351.4103749999998,1233.8 40.03999999999999,1233.8 40.03999999999999,39.99999999999977 407.5969999999998,39.99999999999977 407.5969999999998,102" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="C3" data-to="B1" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Alerta de Degradación" points="242.57649999999987,342.5 242.57649999999987,400.5 174.35049999999995,400.5 174.35049999999995,795.5 274.8882083333332,795.5 274.88820833333324,857.5" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="C4" data-to="A2" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Nuevos Casos (Especialmente Huérfanas)" points="572.6174999999998,342.5 572.6174999999998,400.5 640.8434999999997,400.5 640.8434999999998,579.7 584.4914166666665,579.7 584.4914166666665,615.7" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="A1" data-to="A2" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="416.09699999999987,567.7 416.09699999999987,579.7 472.44908333333314,579.7 472.44908333333314,615.7" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="A2" data-to="A3" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="528.4702499999999,652.6 528.4702499999999,700.6" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="B1" data-to="B2" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="351.4103749999999,894.4 351.4103749999999,942.4" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="B2" data-to="B3" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="351.4103749999999,1013.1 351.4103749999999,1061.1" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="B3" data-to="B4" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="351.4103749999999,1114.9 351.4103749999999,1162.9" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="C1" data-to="C2" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="407.5969999999998,138.9 407.5969999999998,186.9" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="C2" data-to="C3" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="407.5969999999998,240.70000000000002 407.5969999999998,264.70000000000005 242.57649999999987,264.70000000000005 242.57649999999987,288.70000000000005" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="C2" data-to="C4" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="407.5969999999998,240.70000000000002 407.5969999999998,264.70000000000005 572.6174999999998,264.70000000000005 572.6174999999998,288.70000000000005" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<g class="edge-label" data-from="C3" data-to="B1" data-label="Alerta de Degradación">
+  <rect x="112.35049999999995" y="407.5" width="123.38200000000002" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="174.04149999999996" y="422.65" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">Alerta de Degradación</text>
+</g>
+<g class="edge-label" data-from="C4" data-to="A2" data-label="Nuevos Casos (Especialmente Huérfanas)">
+  <rect x="532.8434999999998" y="407.5" width="215.452" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="640.5694999999998" y="422.65" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">Nuevos Casos (Especialmente Huérfanas)</text>
+</g>
+<g class="node" data-id="A1" data-label="Fuentes Clínicas: HCE, Laboratorios, Registros de Enf. Huérfanas" data-shape="rectangle">
+  <rect x="201.35049999999995" y="530.8" width="429.49299999999977" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="416.09699999999987" y="549.25" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Fuentes Clínicas: HCE, Laboratorios, Registros de Enf. Huérfanas</text>
+</g>
+<g class="node" data-id="A2" data-label="Anonimización y Privacidad (HIPAA / Habeas Data)" data-shape="rectangle">
+  <rect x="360.4067499999998" y="615.7" width="336.1269999999999" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="528.4702499999997" y="634.1500000000001" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Anonimización y Privacidad (HIPAA / Habeas Data)</text>
+</g>
+<g class="node" data-id="A3" data-label="Ingeniería de Características y Versionamiento de Datos (DVC / Feature Store)" data-shape="rectangle">
+  <rect x="275.9327499999998" y="700.6" width="505.0749999999999" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="528.4702499999997" y="719.0500000000001" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Ingeniería de Características y Versionamiento de Datos (DVC / Feature Store)</text>
+</g>
+<g class="node" data-id="B1" data-label="Balanceo y Estratificación (Pesos de clase / Datos sintéticos / Few-Shot)" data-shape="rectangle">
+  <rect x="121.84387499999994" y="857.5" width="459.13299999999987" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="351.4103749999999" y="875.95" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Balanceo y Estratificación (Pesos de clase / Datos sintéticos / Few-Shot)</text>
+</g>
+<g class="node" data-id="B2" data-label="Entrenamiento Híbrido:
+- Clasificador Supervisado (Enf. Comunes)
+- Detector de Atípicos / Few-Shot (Enf. Huérfanas)" data-shape="rectangle">
+  <rect x="186.68137499999992" y="942.4" width="329.4579999999999" height="70.7" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="351.4103749999999" y="977.75" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="351.4103749999999" dy="-12.350000000000001">Entrenamiento Híbrido:</tspan><tspan x="351.4103749999999" dy="16.900000000000002">- Clasificador Supervisado (Enf. Comunes)</tspan><tspan x="351.4103749999999" dy="16.900000000000002">- Detector de Atípicos / Few-Shot (Enf. Huérfanas)</tspan></text>
+</g>
+<g class="node" data-id="B3" data-label="Validación Clínica y Técnica
+(Recall por clase, F1-Macro, PR-AUC, Explicabilidad SHAP)" data-shape="rectangle">
+  <rect x="159.63487499999988" y="1061.1" width="383.551" height="53.800000000000004" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="351.4103749999999" y="1088" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="351.4103749999999" dy="-3.9000000000000012">Validación Clínica y Técnica</tspan><tspan x="351.4103749999999" dy="16.900000000000002">(Recall por clase, F1-Macro, PR-AUC, Explicabilidad SHAP)</tspan></text>
+</g>
+<g class="node" data-id="B4" data-label="Registro de Experimentos y Modelos (MLflow / Model Registry)" data-shape="rectangle">
+  <rect x="148.89037499999995" y="1162.9" width="405.03999999999985" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="351.4103749999999" y="1181.3500000000001" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Registro de Experimentos y Modelos (MLflow / Model Registry)</text>
+</g>
+<g class="node" data-id="C1" data-label="Empaquetamiento y Despliegue en Contenedores (Docker / API REST / UI Médica)" data-shape="rectangle">
+  <rect x="150.9839999999999" y="102" width="513.2259999999999" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="407.59699999999987" y="120.45" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Empaquetamiento y Despliegue en Contenedores (Docker / API REST / UI Médica)</text>
+</g>
+<g class="node" data-id="C2" data-label="Inferencia Asistida al Médico
+(Predicción + Nivel de Confianza)" data-shape="rectangle">
+  <rect x="290.2919999999998" y="186.9" width="234.60999999999999" height="53.800000000000004" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="407.5969999999998" y="213.8" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="407.5969999999998" dy="-3.9000000000000012">Inferencia Asistida al Médico</tspan><tspan x="407.5969999999998" dy="16.900000000000002">(Predicción + Nivel de Confianza)</tspan></text>
+</g>
+<g class="node" data-id="C3" data-label="Monitoreo Continuo
+(Data Drift, Concept Drift, Latencia, Falsos Negativos)" data-shape="rectangle">
+  <rect x="68.95549999999992" y="288.70000000000005" width="347.2419999999999" height="53.800000000000004" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="242.57649999999987" y="315.6" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="242.57649999999987" dy="-3.9000000000000012">Monitoreo Continuo</tspan><tspan x="242.57649999999987" dy="16.900000000000002">(Data Drift, Concept Drift, Latencia, Falsos Negativos)</tspan></text>
+</g>
+<g class="node" data-id="C4" data-label="Confirmación Diagnóstica del Médico
+(Human-in-the-Loop)" data-shape="rectangle">
+  <rect x="444.1974999999998" y="288.70000000000005" width="256.8399999999999" height="53.800000000000004" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="572.6174999999998" y="315.6" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="572.6174999999998" dy="-3.9000000000000012">Confirmación Diagnóstica del Médico</tspan><tspan x="572.6174999999998" dy="16.900000000000002">(Human-in-the-Loop)</tspan></text>
+</g>
+</svg>
